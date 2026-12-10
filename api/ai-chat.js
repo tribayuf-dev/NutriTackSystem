@@ -8,7 +8,7 @@
  *
  * Didukung Multi-Provider Cascade:
  * - Groq (llama-3.3-70b-versatile, llama-3.1-8b-instant) [Sub-second ultra fast]
- * - Google Gemini (gemini-2.0-flash, gemini-1.5-flash)
+ * - Google Gemini (gemini-3.8-flash, gemini-3.5-flash-lite, auto-discovery)
  * - OpenAI (gpt-4o-mini, gpt-4o)
  * - Anthropic (claude-3-5-haiku-20241022)
  * - OpenRouter (multi-model)
@@ -96,9 +96,9 @@ PANDUAN MENJAWAB:
 7. FITUR KARTU LOG INTERAKTIF: Jika Anda merekomendasikan opsi makanan/camilan konkret yang siap dimakan, cantumkan kartu aksi di baris baru tersendiri dengan format: [FOOD: Nama Makanan | Kalori (angka) | Protein (angka g)] contoh: [FOOD: Greek Yogurt + Chia Seeds | 130 | 17] agar pengguna dapat langsung mencatatnya ke jurnal hanya dengan 1 klik!`;
 }
 
-﻿// ─── Dynamic Model Discovery with In-Memory Caching (Zero-Maintenance) ─────────
+// ─── Dynamic Model Discovery with In-Memory Caching (Zero-Maintenance) ─────────
 let _groqModelCache = { models: [], timestamp: 0 };
-let _geminiModelCache = { models: [], timestamp: 0 };
+const _geminiModelCache = new Map();
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 jam caching agar super cepat
 
 async function getAvailableGroqModels(apiKey) {
@@ -159,24 +159,119 @@ async function getAvailableGroqModels(apiKey) {
   return fallback;
 }
 
+const FALLBACK_GEMINI_CHAT_TARGETS = [
+  { ver: 'v1beta', model: 'gemini-3.8-flash' },
+  { ver: 'v1beta', model: 'gemini-3.5-flash-lite' },
+  { ver: 'v1beta', model: 'gemini-3.1-flash-lite' },
+  { ver: 'v1beta', model: 'gemini-3-flash-preview' },
+  { ver: 'v1beta', model: 'gemini-flash-latest' },
+  { ver: 'v1beta', model: 'gemini-2.5-flash-lite' },
+  { ver: 'v1beta', model: 'gemini-2.5-flash' },
+];
+
+function getGeminiChatKeyFingerprint(apiKey) {
+  const k = String(apiKey || '').trim();
+  return `${k.slice(0, 8)}:${k.slice(-6)}:${k.length}`;
+}
+
+function isLegacyOrNonChatGeminiModel(modelId) {
+  const low = String(modelId || '').toLowerCase();
+  if (!low.startsWith('gemini-')) return true;
+  if (low.startsWith('gemini-1.0') || low.startsWith('gemini-1.5') ||
+      low.startsWith('gemini-2.0') || low.includes('pro-vision')) {
+    return true;
+  }
+  if (low.includes('-image') || low.includes('image-gen') || low.includes('imagen') ||
+      low.includes('embedding') || low.includes('aqa') || low.includes('tts') ||
+      low.includes('audio') || low.includes('realtime') || low.includes('live') ||
+      low.includes('search') || low.includes('custom') || low.includes('tuning') ||
+      low.includes('veo') || low.includes('lyria') || low.includes('robotics') ||
+      low.includes('computer-use') || low.includes('bisection')) {
+    return true;
+  }
+  return false;
+}
+
+function scoreGeminiChatModel(modelId) {
+  const low = String(modelId || '').toLowerCase();
+  let score = 40;
+  if (low === 'gemini-3.8-flash') score = 130;
+  else if (/^gemini-3\.[6-9]-flash$/.test(low)) score = 125;
+  else if (low === 'gemini-3.5-flash-lite') score = 120;
+  else if (low === 'gemini-3.1-flash-lite') score = 115;
+  else if (low.startsWith('gemini-3.1-flash-lite')) score = 112;
+  else if (low.startsWith('gemini-3-flash')) score = 110;
+  else if (low === 'gemini-flash-latest') score = 105;
+  else if (low === 'gemini-flash-lite-latest') score = 100;
+  else if (low.startsWith('gemini-3.') && low.includes('flash')) score = 98;
+  else if (low === 'gemini-2.5-flash-lite') score = 92;
+  else if (low === 'gemini-2.5-flash') score = 90;
+  else if (low.startsWith('gemini-4-')) score = 85;
+  else if (low.includes('flash')) score = 80;
+  else if (low.includes('pro')) score = 70;
+
+  if (low.includes('-exp')) score -= 15;
+  if (/-\d{2}-\d{2}$/.test(low) || /-\d{3}$/.test(low)) score -= 6;
+  return score;
+}
+
+function buildGeminiChatGenConfig(modelId, includeThinkingConfig = true) {
+  const low = String(modelId || '').toLowerCase();
+  const genConfig = {
+    maxOutputTokens: 2048,
+  };
+  // Hapus temperature/topP/topK: sudah dideprekasi di Gemini 3.x / 4.x
+  if (includeThinkingConfig && /^gemini-(?:3|4)/.test(low)) {
+    genConfig.thinkingConfig = {
+      thinkingLevel: 'LOW',
+    };
+  }
+  return genConfig;
+}
+
+function extractGeminiChatText(data) {
+  const candidate = data?.candidates?.[0];
+  const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+  const answerParts = parts.filter(p => !p?.thought && typeof p?.text === 'string');
+  const usable = answerParts.length > 0 ? answerParts : parts;
+  return usable
+    .map(p => (typeof p?.text === 'string' ? p.text : ''))
+    .join('')
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .trim();
+}
+
 async function getAvailableGeminiTargets(apiKey) {
   const now = Date.now();
-  if (_geminiModelCache.models.length > 0 && (now - _geminiModelCache.timestamp) < CACHE_TTL_MS) {
-    return _geminiModelCache.models;
+  const keyFp = getGeminiChatKeyFingerprint(apiKey);
+  const cached = _geminiModelCache.get(keyFp);
+  if (cached && cached.models.length > 0 && (now - cached.timestamp) < CACHE_TTL_MS) {
+    return cached.models;
   }
 
-  const fallback = [
-    { ver: 'v1beta', model: 'gemini-1.5-flash' },
-    { ver: 'v1',     model: 'gemini-1.5-flash' },
-    { ver: 'v1beta', model: 'gemini-2.0-flash' },
-    { ver: 'v1beta', model: 'gemini-1.5-flash-latest' },
-    { ver: 'v1',     model: 'gemini-1.5-pro' },
-  ];
+  const targets = [];
+  const addTarget = (model, ver = 'v1beta') => {
+    const clean = String(model || '').trim().replace(/^models\//, '');
+    if (!clean) return;
+    if (!targets.some(t => t.model === clean && t.ver === ver)) {
+      targets.push({ ver, model: clean });
+    }
+  };
+
+  if (process.env.GEMINI_CHAT_MODEL) {
+    const envModel = process.env.GEMINI_CHAT_MODEL.trim();
+    if (!isLegacyOrNonChatGeminiModel(envModel)) {
+      addTarget(envModel, 'v1beta');
+    } else {
+      console.warn(`[NutriBot] Mengabaikan GEMINI_CHAT_MODEL usang/non-chat: ${envModel}`);
+    }
+  }
 
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2000); // 2s timeout
-    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(apiKey.trim()), {
+    const timer = setTimeout(() => controller.abort(), 3000);
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+      headers: { 'x-goog-api-key': apiKey.trim() },
       signal: controller.signal,
     });
     clearTimeout(timer);
@@ -187,38 +282,27 @@ async function getAvailableGeminiTargets(apiKey) {
       const validModels = rawList
         .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
         .map(m => m.name.replace(/^models\//, ''))
-        .filter(id => {
-          const low = id.toLowerCase();
-          return !low.includes('embedding') && !low.includes('aqa') && !low.includes('2.5') && !low.includes('image') && !low.includes('tts') && !low.includes('lite');
-        });
+        .filter(id => !isLegacyOrNonChatGeminiModel(id))
+        .sort((a, b) => scoreGeminiChatModel(b) - scoreGeminiChatModel(a));
 
-      if (validModels.length > 0) {
-        validModels.sort((a, b) => {
-          const score = id => {
-            if (id.includes('flash-latest')) return 100;
-            if (id.includes('2.0-flash')) return 90;
-            if (id.includes('1.5-flash')) return 80;
-            if (id.includes('flash')) return 70;
-            if (id.includes('pro')) return 50;
-            return 10;
-          };
-          return score(b) - score(a);
-        });
-
-        const targets = validModels.map(m => ({ ver: 'v1beta', model: m }));
-        if (process.env.GEMINI_CHAT_MODEL) {
-          targets.unshift({ ver: 'v1beta', model: process.env.GEMINI_CHAT_MODEL });
-        }
-
-        _geminiModelCache = { models: targets, timestamp: now };
-        return targets;
+      for (const m of validModels) {
+        addTarget(m, 'v1beta');
       }
     }
   } catch (err) {
     console.warn('[NutriBot] Gemini auto-discovery fallback:', err.message);
   }
 
-  return fallback;
+  for (const fb of FALLBACK_GEMINI_CHAT_TARGETS) {
+    addTarget(fb.model, fb.ver);
+  }
+
+  if (_geminiModelCache.size >= 20) {
+    const firstKey = _geminiModelCache.keys().next().value;
+    if (firstKey) _geminiModelCache.delete(firstKey);
+  }
+  _geminiModelCache.set(keyFp, { models: targets, timestamp: now });
+  return targets;
 }
 
 // ─── Provider Callers ────────────────────────────────────────────────────────
@@ -299,71 +383,99 @@ async function callGroqChat(apiKey, systemInstruction, messages, timeoutMs = 280
   throw lastError || new Error('Seluruh model Groq gagal.');
 }
 
-async function callGeminiChat(apiKey, systemInstruction, messages, timeoutMs = 2800) {
+async function callGeminiChat(apiKey, systemInstruction, messages, timeoutMs = 4500) {
   const targets = await getAvailableGeminiTargets(apiKey);
   let lastError = null;
+  let attempts = 0;
 
-  for (const target of targets) {
-    try {
-      const contents = [];
-      for (const m of messages) {
-        const parts = [{ text: String(m.content || '') }];
-        if (m.image && typeof m.image === 'string' && m.image.startsWith('data:')) {
-          const [header, base64Data] = m.image.split(',');
-          const mime = (header.split(';')[0].replace('data:', '') || 'image/jpeg').trim();
-          if (base64Data) {
-            parts.push({
-              inlineData: {
-                mimeType: mime,
-                data: base64Data,
-              },
-            });
-          }
-        }
-        contents.push({
-          role: m.role === 'assistant' ? 'model' : 'user',
-          parts,
+  const contents = [];
+  for (const m of messages) {
+    const parts = [{ text: String(m.content || '') }];
+    if (m.image && typeof m.image === 'string' && m.image.startsWith('data:')) {
+      const [header, base64Data] = m.image.split(',');
+      const mime = (header.split(';')[0].replace('data:', '') || 'image/jpeg').trim();
+      if (base64Data) {
+        parts.push({
+          inlineData: {
+            mimeType: mime,
+            data: base64Data,
+          },
         });
       }
+    }
+    contents.push({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts,
+    });
+  }
 
-      const body = {
-        system_instruction: {
-          parts: [{ text: systemInstruction }],
-        },
-        contents,
-        generationConfig: {
-          temperature: 0.7,
-          maxOutputTokens: 1024,
-        },
-      };
+  const sendRequest = async (target, includeThinkingConfig) => {
+    const genConfig = buildGeminiChatGenConfig(target.model, includeThinkingConfig);
+    const body = {
+      systemInstruction: {
+        parts: [{ text: systemInstruction }],
+      },
+      contents,
+      generationConfig: genConfig,
+    };
 
-      const url = 'https://generativelanguage.googleapis.com/' + target.ver + '/models/' + target.model + ':generateContent?key=' + encodeURIComponent(apiKey.trim());
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const url = `https://generativelanguage.googleapis.com/${target.ver}/models/${encodeURIComponent(target.model)}:generateContent`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey.trim(),
+        },
         body: JSON.stringify(body),
         signal: controller.signal,
       });
       clearTimeout(timer);
+      return { res, usedThinkingConfig: Boolean(genConfig.thinkingConfig) };
+    } catch (err) {
+      clearTimeout(timer);
+      throw err;
+    }
+  };
+
+  for (const target of targets) {
+    if (attempts >= 5) break;
+    attempts++;
+
+    try {
+      let { res, usedThinkingConfig } = await sendRequest(target, true);
+
+      if (!res.ok && res.status === 400 && usedThinkingConfig) {
+        const firstErrText = await res.text();
+        const lowErr = firstErrText.toLowerCase();
+        if (lowErr.includes('thinking') || lowErr.includes('generation_config') || lowErr.includes('invalid argument')) {
+          const retry = await sendRequest(target, false);
+          res = retry.res;
+        } else {
+          res = { ok: false, status: 400, text: async () => firstErrText };
+        }
+      }
 
       if (!res.ok) {
         const errText = await res.text();
-        throw new Error('gemini ' + target.model + ' (' + res.status + '): ' + errText);
+        throw new Error('gemini ' + target.model + ' (' + res.status + '): ' + errText.slice(0, 180));
       }
 
       const data = await res.json();
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      if (!text.trim()) throw new Error('Respon Gemini kosong.');
+      const text = extractGeminiChatText(data);
+      if (!text) throw new Error('Respon Gemini kosong.');
 
       return {
-        text: text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim(),
+        text,
         model: 'gemini/' + target.model,
       };
     } catch (err) {
       lastError = err;
-      if (String(err.message).includes('API_KEY_INVALID') || String(err.message).includes('403')) {
+      const msgLow = String(err.message || '').toLowerCase();
+      if (msgLow.includes('api_key_invalid') || msgLow.includes('api key not valid') ||
+          msgLow.includes('(401)') || msgLow.includes('(403)')) {
         throw err;
       }
     }
@@ -520,7 +632,7 @@ async function callAnthropicChat(apiKey, systemInstruction, messages, timeoutMs 
 async function callOpenRouterChat(apiKey, systemInstruction, messages, timeoutMs = 2800) {
   const OPENROUTER_MODELS = [
     'meta-llama/llama-3.3-70b-instruct:free',
-    'google/gemini-2.0-flash-exp:free',
+    'google/gemma-3-27b-it:free',
     'meta-llama/llama-3.1-8b-instruct:free',
   ];
   let lastError = null;
@@ -573,7 +685,6 @@ async function callOpenRouterChat(apiKey, systemInstruction, messages, timeoutMs
   }
 
   throw lastError || new Error('Seluruh model OpenRouter gagal.');
-}
 }
 
 function getProviderDisplayName(code) {
@@ -646,15 +757,15 @@ export default async function handler(req, res) {
 
   const systemInstruction = buildSystemPrompt(userContext);
   const errors = [];
-  const DEADLINE_MS = 6000; // 6s total AI budget to prevent Vercel 10s serverless timeout
+  const DEADLINE_MS = hasImage ? 16000 : 9000;
 
   for (const prov of plan) {
     if (Date.now() - startTime > DEADLINE_MS) {
       console.warn(`[NutriBot] Global AI budget reached (${Date.now() - startTime}ms), switching to clinical engine.`);
       break;
     }
-    const remainingBudget = Math.max(1200, DEADLINE_MS - (Date.now() - startTime));
-    const providerTimeout = Math.min(2800, remainingBudget);
+    const remainingBudget = Math.max(1500, DEADLINE_MS - (Date.now() - startTime));
+    const providerTimeout = Math.min(hasImage ? 9000 : 4500, remainingBudget);
 
     try {
       let result = null;
@@ -887,5 +998,4 @@ Saat ini saya belum dapat menjawab topik di luar kesehatan & gizi, tetapi saya s
 • 📸 Analisis foto hidangan makanan secara langsung
 
 Ada yang ingin kamu konsultasikan terkait pola makan atau target kebugaranmu hari ini?`;
-}
 }

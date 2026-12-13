@@ -52,11 +52,17 @@ CREATE TABLE IF NOT EXISTS public.nutritrack_meta (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 4. Aktifkan Row Level Security (RLS) pada seluruh tabel
+-- 4. Aktifkan Row Level Security (RLS) & berikan izin akses tabel untuk service_role
 --    Akses dilakukan aman melalui Vercel Serverless API dengan Service Role setelah verifikasi JWT pengguna.
 ALTER TABLE public.nutritrack_user_state ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.nutritrack_push_subscriptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.nutritrack_meta ENABLE ROW LEVEL SECURITY;
+
+GRANT USAGE ON SCHEMA public TO service_role, authenticated;
+GRANT ALL ON TABLE public.nutritrack_user_state TO service_role;
+GRANT ALL ON TABLE public.nutritrack_push_subscriptions TO service_role;
+GRANT ALL ON TABLE public.nutritrack_meta TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.nutritrack_user_state TO authenticated;
 
 -- Kebijakan opsional untuk akses langsung terautentikasi milik user sendiri pada tabel user_state
 DO $$

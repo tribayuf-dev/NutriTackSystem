@@ -62,11 +62,19 @@ export async function supabaseFetch(path, {
     throw new Error('SUPABASE_KEY_MISSING');
   }
 
+  const isOpaqueSbKey = apiKey.startsWith('sb_secret_') || apiKey.startsWith('sb_publishable_');
   const finalHeaders = {
     apikey: apiKey,
-    Authorization: `Bearer ${bearerToken || apiKey}`,
     ...headers,
   };
+  // Untuk user JWT selalu kirim Authorization: Bearer <user-jwt>.
+  // Untuk legacy JWT key (eyJ...) kirim Authorization: Bearer <key>.
+  // Untuk key baru non-JWT (sb_secret_ / sb_publishable_) JANGAN taruh di Authorization: Bearer agar tidak ditolak PostgREST/Auth!
+  if (bearerToken) {
+    finalHeaders.Authorization = `Bearer ${bearerToken}`;
+  } else if (!isOpaqueSbKey) {
+    finalHeaders.Authorization = `Bearer ${apiKey}`;
+  }
 
   let payload;
   if (body !== undefined) {

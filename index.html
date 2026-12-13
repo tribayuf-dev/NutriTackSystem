@@ -1374,27 +1374,116 @@ async function ensureValidCloudToken() {
   return CLOUD_SESSION ? CLOUD_SESSION.accessToken : null;
 }
 
+function compressDataUrlForCloud(dataUrl, maxDim = 720, quality = 0.76) {
+  return new Promise(resolve => {
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/') || dataUrl.length < 180000) {
+      resolve(dataUrl);
+      return;
+    }
+    try {
+      const im = new Image();
+      im.onload = () => {
+        try {
+          const scale = Math.min(1, maxDim / Math.max(im.width || 1, im.height || 1));
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(im.width * scale));
+          c.height = Math.max(1, Math.round(im.height * scale));
+          const ctx = c.getContext('2d');
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(im, 0, 0, c.width, c.height);
+          resolve(c.toDataURL('image/jpeg', quality));
+        } catch (_) { resolve(dataUrl); }
+      };
+      im.onerror = () => resolve(dataUrl);
+      im.src = dataUrl;
+    } catch (_) { resolve(dataUrl); }
+  });
+}
+
 async function uploadPendingCloudImages(token) {
-  if (!token || !S.fimg) return;
-  const entries = Object.entries(S.fimg).filter(([, v]) => typeof v === 'string' && v.startsWith('data:image/') && v.length > 4000);
-  if (entries.length === 0) return;
+  if (!token) return;
+  const tasks = [];
+  if (S.fimg && typeof S.fimg === 'object') {
+    for (const [imgId, val] of Object.entries(S.fimg)) {
+      if (typeof val === 'string' && val.startsWith('data:image/') && val.length > 4000) {
+        tasks.push({ type: 'fimg', key: imgId, dataUrl: val });
+      }
+    }
+  }
+  if (Array.isArray(S.rcp)) {
+    S.rcp.forEach((r, idx) => {
+      if (r && typeof r.img === 'string' && r.img.startsWith('data:image/') && r.img.length > 4000) {
+        tasks.push({ type: 'rcp', idx, key: 'rcp_' + (r.id || idx), dataUrl: r.img });
+      }
+    });
+  }
+  if (tasks.length === 0) return;
 
   let uploadedAny = false;
-  for (const [imgId, dataUrl] of entries.slice(0, 6)) {
-    try {
-      const resp = await fetch('/api/cloud-image', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-        body: JSON.stringify({ imageId: imgId, dataUrl })
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (resp.ok && data.ok && data.url) {
-        S.fimg[imgId] = data.url;
-        uploadedAny = true;
-      }
-    } catch (_) {}
+  const batchList = tasks.slice(0, 24);
+  for (let i = 0; i < batchList.length; i += 3) {
+    const chunk = batchList.slice(i, i + 3);
+    await Promise.all(chunk.map(async (item) => {
+      try {
+        const readyUrl = await compressDataUrlForCloud(item.dataUrl);
+        if (!readyUrl || readyUrl.length > 2800000) return;
+        const resp = await fetch('/api/cloud-image', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          body: JSON.stringify({ imageId: item.key, dataUrl: readyUrl })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok && data.ok && data.url) {
+          if (item.type === 'fimg') S.fimg[item.key] = data.url;
+          else if (item.type === 'rcp' && S.rcp[item.idx]) S.rcp[item.idx].img = data.url;
+          uploadedAny = true;
+        }
+      } catch (_) {}
+    }));
   }
   if (uploadedAny) save({ skipCloud: true });
+}
+
+function buildCompactStateForCloud(st) {
+  const safeU = { ...(st.u || {}) };
+  delete safeU.ph;
+
+  const cleanFimg = {};
+  if (st.fimg && typeof st.fimg === 'object') {
+    for (const [k, v] of Object.entries(st.fimg)) {
+      if (typeof v !== 'string' || !v) continue;
+      if (v.startsWith('https://') || v.startsWith('http://') || v.startsWith('/')) {
+        cleanFimg[k] = v;
+      } else if (v.startsWith('data:image/') && v.length <= 25000) {
+        cleanFimg[k] = v;
+      }
+    }
+  }
+
+  const cleanRcp = Array.isArray(st.rcp) ? st.rcp.map(r => {
+    if (!r || typeof r !== 'object') return r;
+    if (typeof r.img === 'string' && r.img.startsWith('data:image/') && r.img.length > 25000) {
+      return { ...r, img: '' };
+    }
+    return r;
+  }) : [];
+
+  const cleanChat = Array.isArray(st.chat) ? st.chat.slice(-60).map(m => {
+    if (!m || typeof m !== 'object') return m;
+    if (typeof m.image === 'string' && m.image.startsWith('data:image/') && m.image.length > 8000) {
+      const { image, ...rest } = m;
+      return rest;
+    }
+    return m;
+  }) : [];
+
+  return {
+    ...st,
+    u: safeU,
+    fimg: cleanFimg,
+    rcp: cleanRcp,
+    chat: cleanChat
+  };
 }
 
 async function pushCloudState(opts = {}) {
@@ -1418,12 +1507,15 @@ async function pushCloudState(opts = {}) {
 
     await uploadPendingCloudImages(token);
 
+    const compactState = buildCompactStateForCloud(S);
     const res = await fetch('/api/cloud-sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-      body: JSON.stringify({ state: S })
+      body: JSON.stringify({ state: compactState })
     });
-    const data = await res.json().catch(() => ({}));
+    const rawText = await res.text().catch(() => '');
+    let data = {};
+    try { data = rawText ? JSON.parse(rawText) : {}; } catch (_) {}
 
     CLOUD_UI.syncing = false;
     if (res.ok && data.ok) {
@@ -1440,7 +1532,7 @@ async function pushCloudState(opts = {}) {
       CLOUD_SESSION = null;
       persistCloudSession();
     }
-    CLOUD_UI.err = data.error || 'Gagal menyimpan ke Cloud.';
+    CLOUD_UI.err = data.error || ('Gagal menyimpan ke Cloud (HTTP ' + res.status + (rawText ? ': ' + rawText.slice(0, 80) : '') + ')');
     if (!silent) tst(CLOUD_UI.err);
     if (!silent || (typeof route === 'function' && route() === 'set')) render();
     return false;
@@ -1504,7 +1596,13 @@ async function pullCloudState(opts = {}) {
 
     if (differentUser || !localHasData || (!CLOUD_UI.dirty && cloudRev > CLOUD_UI.revision) || opts.preferCloud) {
       // Ambil penuh dari Cloud (perangkat baru, ganti akun, atau Cloud lebih baru)
+      const prevFimg = (!differentUser && S && S.fimg) ? { ...S.fimg } : {};
       S = normalizeLoadedState(data.state);
+      if (!differentUser) {
+        for (const [k, v] of Object.entries(prevFimg)) {
+          if (!S.fimg[k] && v) S.fimg[k] = v;
+        }
+      }
       S.u.email = CLOUD_SESSION.email || S.u.email;
       S.u.name = S.u.name || CLOUD_SESSION.name;
       S.u.in = true;

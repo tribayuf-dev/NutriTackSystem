@@ -92,13 +92,19 @@ export function evaluateDueNotifications(record, nowDate = new Date()) {
   const waterTarget = Number(today.waterTarget) || 0;
 
   const due = [];
+  const skipReasons = [];
 
   // 1. Sarapan (window 45 menit sejak jam target agar tahan keterlambatan cron)
   const nB = s.nB !== undefined ? Boolean(s.nB) : true;
-  const bMins = parseTimeToMins(s.tB, 7, 30);
+  const tB = String(s.tB || '07:30');
+  const bMins = parseTimeToMins(tB, 7, 30);
   if (nB && curMins >= bMins && curMins < bMins + 45) {
-    const key = `b_${dateStr}`;
-    if (!sentLog[key] && !loggedMeals.includes('b')) {
+    const key = `b_${dateStr}_${tB}`;
+    if (loggedMeals.includes('b')) {
+      skipReasons.push('sarapan_sudah_dicatat');
+    } else if (sentLog[key]) {
+      skipReasons.push('sarapan_sudah_terkirim');
+    } else {
       due.push({
         key,
         title: 'Waktunya Sarapan Pagi 🌅',
@@ -111,10 +117,15 @@ export function evaluateDueNotifications(record, nowDate = new Date()) {
 
   // 2. Makan Siang
   const nL = s.nL !== undefined ? Boolean(s.nL) : true;
-  const lMins = parseTimeToMins(s.tL, 12, 30);
+  const tL = String(s.tL || '12:30');
+  const lMins = parseTimeToMins(tL, 12, 30);
   if (nL && curMins >= lMins && curMins < lMins + 45) {
-    const key = `l_${dateStr}`;
-    if (!sentLog[key] && !loggedMeals.includes('l')) {
+    const key = `l_${dateStr}_${tL}`;
+    if (loggedMeals.includes('l')) {
+      skipReasons.push('siang_sudah_dicatat');
+    } else if (sentLog[key]) {
+      skipReasons.push('siang_sudah_terkirim');
+    } else {
       due.push({
         key,
         title: 'Waktu Santap Siang ☀️',
@@ -127,10 +138,15 @@ export function evaluateDueNotifications(record, nowDate = new Date()) {
 
   // 3. Makan Malam
   const nD = s.nD !== undefined ? Boolean(s.nD) : true;
-  const dMins = parseTimeToMins(s.tD, 18, 30);
+  const tD = String(s.tD || '18:30');
+  const dMins = parseTimeToMins(tD, 18, 30);
   if (nD && curMins >= dMins && curMins < dMins + 45) {
-    const key = `d_${dateStr}`;
-    if (!sentLog[key] && !loggedMeals.includes('d')) {
+    const key = `d_${dateStr}_${tD}`;
+    if (loggedMeals.includes('d')) {
+      skipReasons.push('malam_sudah_dicatat');
+    } else if (sentLog[key]) {
+      skipReasons.push('malam_sudah_terkirim');
+    } else {
       due.push({
         key,
         title: 'Waktunya Makan Malam 🌙',
@@ -147,7 +163,11 @@ export function evaluateDueNotifications(record, nowDate = new Date()) {
   if (nW && hour >= 8 && hour <= 21 && ((hour - 8) % wInterval === 0) && minute < 30) {
     const key = `w_${dateStr}_${hour}`;
     const alreadyFulfilled = isSameDay && waterTarget > 0 && waterMl >= waterTarget;
-    if (!sentLog[key] && !alreadyFulfilled) {
+    if (alreadyFulfilled) {
+      skipReasons.push('air_target_tercapai');
+    } else if (sentLog[key]) {
+      skipReasons.push('air_jam_ini_sudah_terkirim');
+    } else {
       let body = 'Waktunya minum segelas air putih (±250 ml) agar tubuh tetap terhidrasi optimal.';
       if (isSameDay && waterTarget > 0) {
         const pct = Math.round((waterMl / waterTarget) * 100);
@@ -178,7 +198,7 @@ export function evaluateDueNotifications(record, nowDate = new Date()) {
     }
   }
 
-  return { due, local };
+  return { due, local, skipReasons };
 }
 
 function pruneOldSentLog(sentLog = {}, nowMs = Date.now()) {
@@ -249,6 +269,7 @@ export default async function handler(req, res) {
     let skipped = 0;
     let removed = 0;
     const errors = [];
+    const details = [];
 
     for (const { deviceId, record } of items) {
       checked++;
@@ -258,10 +279,16 @@ export default async function handler(req, res) {
         continue;
       }
 
-      // Gabungkan live cloud state (jika user login Cloud) ke record sebelum evaluasi jadwal
+      // Gabungkan live cloud state (jika user login Cloud) ke record sebelum evaluasi jadwal.
+      // PENTING: Jadwal (tB/tL/tD/tW) dari cloud state HANYA menimpa record.schedule jika cloud state LEBIH BARU!
       let evalRecord = record;
       if (record.userId && liveCloudStates.has(String(record.userId))) {
-        const cloudS = liveCloudStates.get(String(record.userId));
+        const cloudEntry = liveCloudStates.get(String(record.userId));
+        const cloudS = cloudEntry?.state || cloudEntry;
+        const cloudTs = Date.parse(cloudEntry?.updatedAt || '') || 0;
+        const recTs = Date.parse(record.updatedAt || '') || 0;
+        const cloudIsNewer = cloudTs > recTs;
+
         const local = getLocalTimeParts(now, record.timezone || 'Asia/Jakarta', record.tzOffsetMin);
         const cloudLogs = Array.isArray(cloudS?.logs) ? cloudS.logs : [];
         const cloudWater = Array.isArray(cloudS?.water) ? cloudS.water : [];
@@ -280,20 +307,24 @@ export default async function handler(req, res) {
           cloudWaterMl
         );
 
+        const effectiveSchedule = cloudIsNewer
+          ? {
+              ...record.schedule,
+              ...(cloudSet.nB !== undefined ? { nB: cloudSet.nB ? 1 : 0 } : {}),
+              ...(cloudSet.nL !== undefined ? { nL: cloudSet.nL ? 1 : 0 } : {}),
+              ...(cloudSet.nD !== undefined ? { nD: cloudSet.nD ? 1 : 0 } : {}),
+              ...(cloudSet.nW !== undefined ? { nW: cloudSet.nW ? 1 : 0 } : {}),
+              ...(cloudSet.nWk !== undefined ? { nWk: cloudSet.nWk ? 1 : 0 } : {}),
+              ...(cloudSet.tB ? { tB: cloudSet.tB } : {}),
+              ...(cloudSet.tL ? { tL: cloudSet.tL } : {}),
+              ...(cloudSet.tD ? { tD: cloudSet.tD } : {}),
+              ...(cloudSet.tW ? { tW: parseInt(cloudSet.tW, 10) || 2 } : {}),
+            }
+          : record.schedule;
+
         evalRecord = {
           ...record,
-          schedule: {
-            ...record.schedule,
-            ...(cloudSet.nB !== undefined ? { nB: cloudSet.nB ? 1 : 0 } : {}),
-            ...(cloudSet.nL !== undefined ? { nL: cloudSet.nL ? 1 : 0 } : {}),
-            ...(cloudSet.nD !== undefined ? { nD: cloudSet.nD ? 1 : 0 } : {}),
-            ...(cloudSet.nW !== undefined ? { nW: cloudSet.nW ? 1 : 0 } : {}),
-            ...(cloudSet.nWk !== undefined ? { nWk: cloudSet.nWk ? 1 : 0 } : {}),
-            ...(cloudSet.tB ? { tB: cloudSet.tB } : {}),
-            ...(cloudSet.tL ? { tL: cloudSet.tL } : {}),
-            ...(cloudSet.tD ? { tD: cloudSet.tD } : {}),
-            ...(cloudSet.tW ? { tW: parseInt(cloudSet.tW, 10) || 2 } : {}),
-          },
+          schedule: effectiveSchedule,
           todayStatus: {
             date: local.dateStr,
             loggedMeals: mergedMeals,
@@ -303,9 +334,18 @@ export default async function handler(req, res) {
         };
       }
 
-      const { due } = evaluateDueNotifications(evalRecord, now);
+      const { due, local, skipReasons } = evaluateDueNotifications(evalRecord, now);
+      const devSummary = {
+        device: deviceId.slice(0, 8),
+        localTime: `${local.dateStr} ${String(local.hour).padStart(2, '0')}:${String(local.minute).padStart(2, '0')}`,
+        tD: evalRecord.schedule?.tD || '18:30',
+        loggedMeals: evalRecord.todayStatus?.loggedMeals || [],
+        sentKeys: [],
+        skipReasons,
+      };
       if (due.length === 0) {
         skipped++;
+        details.push(devSummary);
         continue;
       }
 
@@ -330,6 +370,7 @@ export default async function handler(req, res) {
             urgency: 'high',
           });
           nextSentLog[notif.key] = nowIso;
+          devSummary.sentKeys.push(notif.key);
           sentLogChanged = true;
           sent++;
         } catch (err) {
@@ -350,6 +391,7 @@ export default async function handler(req, res) {
           errors.push(`save:${deviceId}:${err.message}`);
         });
       }
+      details.push(devSummary);
     }
 
     return res.status(200).json({
@@ -360,6 +402,7 @@ export default async function handler(req, res) {
       sent,
       skipped,
       removed,
+      details,
       errors: errors.slice(0, 10),
     });
   } catch (err) {

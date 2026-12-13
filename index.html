@@ -1106,6 +1106,7 @@ return hd('Settings')+`<div class="grid md:grid-cols-2 gap-4"><div class="card">
       </div>
       <input type="checkbox" data-i="s-nWk" ${s.nWk?'checked':''} style="width:18px;height:18px;accent-color:var(--pc)">
     </div>
+    <p class="mu text-xs mt-2.5 leading-relaxed">💡 <b>Info pintar:</b> Pengingat makan otomatis dilewati jika waktu makan tersebut sudah dicatat di Food Journal hari ini, dan pengingat air berhenti saat target hidrasi harian tercapai.</p>
   </div>
 </div><div class="card"><b>Preferensi Satuan</b><div class="flex gap-2 mt-3"><button class="chip ${s.unit=='m'?'on':''}" data-a="un" data-v="m">Metrik</button><button class="chip ${s.unit=='i'?'on':''}" data-a="un" data-v="i">Imperial</button></div><p class="mu text-xs mt-2">Memengaruhi tampilan berat badan.</p></div><div class="card"><b>Preferensi Nutrisi & Olahraga</b>${tg('sod','Tampilkan gula dan natrium di Dashboard')}${tg('exEat','Tambahkan kalori olahraga ke kuota makan harian')}<p class="mu text-xs mt-1">Jika dinonaktifkan (default), kalori olahraga murni dihitung sebagai pembakaran/defisit dan tidak menambah sisa jatah makan harian.</p></div><div class="card"><b>Privasi</b>${tg('pv','Izinkan analitik penggunaan anonim')}<p class="mu text-xs">Data prototipe ini hanya tersimpan di peramban Anda.</p></div><div class="card"><b>Ekspor Data</b><textarea class="inp mt-2 text-xs" rows="5" readonly id="csv">${csv}</textarea><button class="gh mt-2" data-a="cp">Salin CSV</button></div>
 ${vBk()}<div class="card md:col-span-2"><b>Konfigurasi Sistem: Perhitungan Target</b><p class="mu text-xs mb-3">Nilai default perhitungan Goals & Targets. Pada versi produksi, pengaturan ini hanya dapat diubah oleh admin.</p><div class="grid grid-cols-2 md:grid-cols-4 gap-3">${cf('cfg-deficit','Defisit kalori',c.deficit,'kkal/hari')}${cf('cfg-surplus','Surplus kalori',c.surplus,'kkal/hari')}${cf('cfgp-lose','Faktor protein: menurunkan',c.pf.lose,'g/kg')}${cf('cfgp-keep','Faktor protein: menjaga',c.pf.keep,'g/kg')}${cf('cfgp-gain','Faktor protein: menaikkan',c.pf.gain,'g/kg')}${cf('cfgp-custom','Faktor protein: kustom',c.pf.custom,'g/kg')}${cf('cfg-fat','Lemak',c.fat,'% kalori')}${cf('cfg-fiber','Serat',c.fiber,'g per 1.000 kkal')}${cf('cfg-water','Air',c.water,'ml per kg')}${cf('cfg-sugar','Batas gula',c.sugar,'% kalori')}${cf('cfg-sodium','Batas natrium',c.sodium,'mg')}</div><button class="gh mt-3" data-a="cfr">Kembalikan ke Default</button></div></div>`}
@@ -6012,7 +6013,10 @@ if(i&&i.startsWith('s-')){
   if(n==='nW'){S.set.n2=S.set.nW?1:0;}
   save();
   render();
-  if(['nB','nL','nD','nW','nWk','tB','tL','tD','tW'].includes(n)) schedulePushCloudSync(600);
+  if(['nB','nL','nD','nW','nWk','tB','tL','tD','tW'].includes(n)){
+    schedulePushCloudSync(150);
+    scheduleCloudPushSync(350);
+  }
   return;
 }
 if(t.id=='chat-provider-select'){CHAT_PROVIDER=t.value;return}
@@ -6117,7 +6121,7 @@ if(/^b[fqu]\d+$/.test(i)){const j=+i.slice(2),x=B&&B.r&&B.r[j];if(x){if(i[1]=='f
 if(k=='pf'){S.pf[n]=n=='sex'||n=='g'||n=='diet'?t.value:num(t.value);if(n=='w')syncW(S.pf.w);if(S.pf.age>0&&S.pf.h>0&&S.pf.w>0){S.setup=true;recalc();render();f=document.querySelector(`[data-i="${i}"]`);if(f&&f.tagName=='INPUT'){fc(f)}}return}
 if(k=='u'){S.u[n]=t.value;save();return}
 if(k=='tg'){const v=num(t.value);if(t.value!==''&&v>=0){S.tg.man[n]=v;recalc();render();f=document.querySelector(`[data-i="${i}"]`);if(f){fc(f)}}return}
-if(k=='s'){S.set[n]=(t.type=='checkbox'?(t.checked?1:0):t.value);if(n==='nB'||n==='nL'||n==='nD'){S.set.n1=(S.set.nB||S.set.nL||S.set.nD)?1:0;}if(n==='nW'){S.set.n2=S.set.nW?1:0;}save();if(t.type=='checkbox'||t.tagName=='SELECT'){render();}}});
+if(k=='s'){S.set[n]=(t.type=='checkbox'?(t.checked?1:0):t.value);if(n==='nB'||n==='nL'||n==='nD'){S.set.n1=(S.set.nB||S.set.nL||S.set.nD)?1:0;}if(n==='nW'){S.set.n2=S.set.nW?1:0;}save();if(['nB','nL','nD','nW','nWk','tB','tL','tD','tW'].includes(n)){schedulePushCloudSync(250);scheduleCloudPushSync(450);}if(t.type=='checkbox'||t.tagName=='SELECT'){render();}}});
 const fc=f=>{if(f){f.focus();try{f.setSelectionRange(99,99)}catch(e){}}};
 function calcLd2(id){clearTimeout(window._c);window._c=setTimeout(()=>{render();const f=$('#'+(id||'mq'));if(f){fc(f)}},250)}
 const ceF=e=>{const t=e.target;if(t&&t.dataset&&t.dataset.ce!==undefined&&typeof t.setSelectionRange=='function'){const L=t.value.length;setTimeout(()=>{try{t.setSelectionRange(L,L)}catch(_){}},0)}};
@@ -6129,7 +6133,7 @@ if(e.key=='Escape'&&AIM){stopAimCamera();AIM=null;render();return}});
 try{window.matchMedia('(max-width:767px)').addEventListener('change',render)}catch(e){}
 let _mb=MOB();window.addEventListener('resize',()=>{const m=MOB();if(m!==_mb){_mb=m;render()}});
 window.addEventListener('hashchange',render);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&CLOUD_SESSION&&CLOUD_SESSION.accessToken&&S.u.in&&(Date.now()-_lastCloudPullMs)>15000){pullCloudState({silent:true})}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.u.in){checkPushCloudStatus();if(CLOUD_SESSION&&CLOUD_SESSION.accessToken&&(Date.now()-_lastCloudPullMs)>15000){pullCloudState({silent:true})}}});
 window.addEventListener('online',()=>{if(CLOUD_SESSION&&CLOUD_SESSION.accessToken&&S.u.in){if(CLOUD_UI.dirty)pushCloudState({silent:true});else pullCloudState({silent:true})}});
 render();initStorageEngine();initServiceWorker();initCloudSync();if(FIRST)seedMaster();setInterval(checkScheduledNotifications,60000);setTimeout(checkScheduledNotifications,2500);
 </script></body></html>

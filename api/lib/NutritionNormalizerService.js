@@ -237,21 +237,36 @@ export function normalizeAndValidateNutritionData(rawExtractedJson) {
   let rawNutrients = structured.nutrients_as_labeled || {};
   const akgPercentages = structured.akg_percentages_as_labeled || {};
 
+  // Deteksi satuan metrik asli pada label (g / ml / satuan lain sesuai label)
+  const rawBaseUnit = String(productMeta.base_unit || servingInfo.serving_size_metric_unit || '').trim().toLowerCase();
+  const unitHintText = `${productMeta.category || ''} ${productMeta.product_name || ''} ${servingInfo.serving_size_urt_unit || ''}`.toLowerCase();
+  let resolvedBaseUnit = BaseUnit.GRAM;
+  if (rawBaseUnit === 'ml' || rawBaseUnit === 'milliliter' || rawBaseUnit === 'mililiter' || rawBaseUnit === 'l' || rawBaseUnit === 'liter') {
+    resolvedBaseUnit = BaseUnit.MILLILITER;
+  } else if (rawBaseUnit === 'g' || rawBaseUnit === 'gr' || rawBaseUnit === 'gram' || rawBaseUnit === 'kg') {
+    resolvedBaseUnit = BaseUnit.GRAM;
+  } else if (rawBaseUnit && ['pcs', 'kapsul', 'tablet', 'butir', 'sachet'].includes(rawBaseUnit)) {
+    resolvedBaseUnit = rawBaseUnit;
+  } else if (/\b(ml|mililiter|liter)\b/.test(unitHintText)) {
+    resolvedBaseUnit = BaseUnit.MILLILITER;
+  }
+
   // 1. Eksekusi Pembetulan Jebakan Pembulatan Nol BPOM
   const { correctedNutrients, corrections: bpomCorrections } = resolveBpomZeroRoundingTrap(
     rawNutrients,
     akgPercentages
   );
 
-  // 2. Tentukan Faktor Pengali untuk Normalisasi ke Basis 100g / 100ml
+  // 2. Tentukan Faktor Pengali untuk Normalisasi ke Basis 100g / 100ml & Skala Per Sajian
   const basisType = String(servingInfo.basis_type || 'per_serving').toLowerCase();
   let factor = 1.0;
   let servingMetric = Number(servingInfo.serving_size_metric) || 0;
   const netWeightMetric = Number(productMeta.net_weight_metric) || null;
+  const servingsPerPkg = Number(servingInfo.servings_per_package) > 0 ? Number(servingInfo.servings_per_package) : 1;
 
   if (basisType === 'per_serving') {
-    if (servingMetric <= 0 && netWeightMetric && Number(servingInfo.servings_per_package) > 0) {
-      servingMetric = round2(netWeightMetric / Number(servingInfo.servings_per_package));
+    if (servingMetric <= 0 && netWeightMetric && servingsPerPkg > 0) {
+      servingMetric = round2(netWeightMetric / servingsPerPkg);
     }
     if (servingMetric > 0) {
       factor = 100.0 / servingMetric;
@@ -261,6 +276,7 @@ export function normalizeAndValidateNutritionData(rawExtractedJson) {
   } else if (basisType === 'per_package') {
     if (netWeightMetric && netWeightMetric > 0) {
       factor = 100.0 / netWeightMetric;
+      if (servingMetric <= 0) servingMetric = netWeightMetric;
     } else if (servingMetric > 0) {
       factor = 100.0 / servingMetric;
     }
@@ -268,6 +284,41 @@ export function normalizeAndValidateNutritionData(rawExtractedJson) {
     // basisType === 'per_100g'
     factor = 1.0;
   }
+
+  const displayServingSize = servingMetric > 0 ? round2(servingMetric) : 100.0;
+  const servingScale = (basisType === 'per_serving' || basisType === 'per_package')
+    ? 1.0
+    : (displayServingSize / 100.0);
+
+  // Hitung profil nutrisi persis PER TAKARAN SAJI sesuai label kemasan
+  const perServingRaw = {};
+  for (const [k, v] of Object.entries(correctedNutrients)) {
+    const num = Number(v);
+    perServingRaw[k] = isNaN(num) || num < 0 ? 0.0 : round2(num * servingScale);
+  }
+  const servFatTotal = perServingRaw.fat_total_g || 0;
+  const servFatSat = Math.min(perServingRaw.fat_saturated_g || 0, servFatTotal);
+  const servFatTrans = Math.min(perServingRaw.fat_trans_g || 0, Math.max(0, servFatTotal - servFatSat));
+  const servCarbTotal = perServingRaw.carb_total_g || 0;
+  const servSugarTotal = Math.min(perServingRaw.sugar_total_g || 0, servCarbTotal);
+  const servSugarAdded = Math.min(perServingRaw.sugar_added_g || 0, servSugarTotal);
+  const servProt = perServingRaw.protein_g || 0;
+  const servAtwater = calculateAtwaterKcal(servProt, servCarbTotal, servFatTotal);
+  const servEnergy = (perServingRaw.energy_kcal || 0) === 0 && servAtwater > 0 ? servAtwater : (perServingRaw.energy_kcal || 0);
+
+  const nutrientsServingRecord = {
+    energy_kcal: servEnergy,
+    protein_g: servProt,
+    fat_total_g: servFatTotal,
+    fat_saturated_g: servFatSat,
+    fat_trans_g: servFatTrans,
+    cholesterol_mg: perServingRaw.cholesterol_mg || 0,
+    carb_total_g: servCarbTotal,
+    dietary_fiber_g: perServingRaw.dietary_fiber_g || 0,
+    sugar_total_g: servSugarTotal,
+    sugar_added_g: servSugarAdded,
+    sodium_mg: perServingRaw.sodium_mg || 0,
+  };
 
   // 3. Kalikan seluruh nutrisi dengan factor
   const scaled = {};
@@ -337,7 +388,7 @@ export function normalizeAndValidateNutritionData(rawExtractedJson) {
     barcode_ean: productMeta.barcode_ean || null,
     food_type: productMeta.food_type || FoodType.PACKAGED,
     category: productMeta.category || FoodCategory.GENERAL,
-    base_unit: productMeta.base_unit || BaseUnit.GRAM,
+    base_unit: resolvedBaseUnit,
     net_weight_metric: netWeightMetric,
     nova_group: productMeta.nova_group || null,
     nutriscore: productMeta.nutriscore || null,
@@ -368,23 +419,36 @@ export function normalizeAndValidateNutritionData(rawExtractedJson) {
 
   // 7. Konstruksi Serving Units
   const servingUnits = [];
+  const rawUrtUnit = String(servingInfo.serving_size_urt_unit || (basisType === 'per_package' ? 'kemasan' : 'sajian')).trim() || 'sajian';
+  const urtAmount = Number(servingInfo.serving_size_urt_amount) > 0 ? Number(servingInfo.serving_size_urt_amount) : 1.0;
+  const servingUnitLabel = (urtAmount > 1 && !/^\d/.test(rawUrtUnit))
+    ? `${urtAmount} ${rawUrtUnit}`
+    : rawUrtUnit;
 
-  // Unit default: Takaran saji kemasan
+  // Unit default: Takaran saji kemasan persis seperti di label
   if (servingMetric > 0) {
-    const urtUnit = servingInfo.serving_size_urt_unit || 'sajian';
-    const urtAmount = Number(servingInfo.serving_size_urt_amount) || 1.0;
     servingUnits.push(createServingUnit({
       food_id: foodId,
-      unit_name: urtUnit,
+      unit_name: servingUnitLabel,
       unit_amount: urtAmount,
       gram_equivalent: servingMetric,
       is_default_unit: true,
     }, foodId));
+    // Jika 1 takaran saji terdiri dari beberapa satuan (mis. 3 keping = 29.4 g), tambahkan juga 1 satuan tunggalnya
+    if (urtAmount > 1 && rawUrtUnit && rawUrtUnit !== servingUnitLabel) {
+      servingUnits.push(createServingUnit({
+        food_id: foodId,
+        unit_name: rawUrtUnit,
+        unit_amount: 1.0,
+        gram_equivalent: round2(servingMetric / urtAmount),
+        is_default_unit: false,
+      }, foodId));
+    }
   } else {
-    // Default 100g jika takaran saji tidak tercantum
+    // Default 100g / 100ml jika takaran saji tidak tercantum
     servingUnits.push(createServingUnit({
       food_id: foodId,
-      unit_name: 'porsi (100g)',
+      unit_name: `porsi (100 ${resolvedBaseUnit})`,
       unit_amount: 1.0,
       gram_equivalent: 100.0,
       is_default_unit: true,
@@ -395,7 +459,7 @@ export function normalizeAndValidateNutritionData(rawExtractedJson) {
   if (netWeightMetric && netWeightMetric > 0 && Math.abs(netWeightMetric - servingMetric) > 1) {
     servingUnits.push(createServingUnit({
       food_id: foodId,
-      unit_name: 'kemasan / bungkus',
+      unit_name: 'kemasan',
       unit_amount: 1.0,
       gram_equivalent: netWeightMetric,
       is_default_unit: false,
@@ -439,6 +503,16 @@ export function normalizeAndValidateNutritionData(rawExtractedJson) {
     success: true,
     master_food: masterFoodRecord,
     food_nutrients_100: nutrients100Record,
+    food_nutrients_serving: nutrientsServingRecord,
+    serving_display: {
+      size: displayServingSize,
+      unit: resolvedBaseUnit,
+      urt_label: servingUnits[0]?.unit_name || servingUnitLabel || 'sajian',
+      urt_amount: urtAmount,
+      urt_unit: rawUrtUnit,
+      servings_per_package: servingsPerPkg,
+      net_weight_metric: netWeightMetric,
+    },
     food_serving_units: servingUnits,
     validation_meta: {
       basis_type_applied: basisType,

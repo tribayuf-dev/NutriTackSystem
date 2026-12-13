@@ -145,13 +145,15 @@ IKUTI ATURAN EKSTRAKSI & REGULASI BPOM BERIKUT SECARA KETAT:
    Baca dengan teliti baik format tabel Vertikal, format Horizontal Tabular, maupun format Linear (kalimat bersambung tanpa garis tabel).
 2. Identitas & Prediksi Kategori:
    Ekstrak nama makanan (product_name), merek (brand), dan nomor barcode jika terlihat. Jika nama produk terpotong, prediksikan secara logis berdasarkan makronutrisi dan daftar bahan.
-3. Pemisahan Berat Bersih vs Takaran Saji:
-   net_weight_metric: Berat bersih total kemasan (g atau ml).
-   serving_size_metric: Berat metrik 1 takaran saji (g atau ml).
-   serving_size_urt_amount & serving_size_urt_unit: Satuan URT (contoh: "3" "keping", "1" "gelas", "1" "bungkus").
-   servings_per_package: Jumlah sajian per kemasan.
+3. Pemisahan Berat Bersih vs Takaran Saji & Satuan Asli Label:
+   - net_weight_metric: Berat/volume bersih total kemasan (angka g atau ml).
+   - serving_size_metric: Angka metrik untuk 1 takaran saji (mis. 30 untuk "30 g", 250 untuk "250 ml").
+   - base_unit: WAJIB ikuti satuan yang tertulis di takaran saji label — isi "ml" jika minuman/cair (ml/mL/L) atau "g" jika padat/bubuk (g/gr/gram), atau satuan lain persis seperti label (mis. "kapsul", "tablet", "pcs").
+   - serving_size_urt_amount & serving_size_urt_unit: Satuan URT takaran saji pada label (contoh: amount 3, unit "keping"; amount 1, unit "kotak"; amount 1, unit "bungkus"; amount 1, unit "botol"; amount 1, unit "sachet").
+   - servings_per_package: Jumlah sajian per kemasan (mis. 1, 3, 5).
 4. Deteksi Basis Kuantitas Tabel (basis_type):
-   Tentukan apakah basis adalah "per_serving", "per_100g", atau "per_package".
+   - PRIORITASKAN membaca kolom "Jumlah per Sajian" (per Takaran Saji) jika tabel memiliki dua kolom (Per Sajian dan Per 100g/100ml), lalu set basis_type = "per_serving".
+   - Gunakan "per_100g" HANYA jika tabel label benar-benar hanya menampilkan nilai per 100g / 100ml. Gunakan "per_package" jika tabel hanya menampilkan total per kemasan utuh.
 5. Normalisasi Nilai Kosong & Satuan:
    - WAJIB mengganti seluruh atribut nutrisi yang tidak tercantum dengan angka 0 (DILARANG null).
    - WAJIB mengonversi nilai Garam (Natrium), Kalium, Kalsium, Besi, dan Kolesterol ke satuan miligram (mg). Jika tertulis 0.15g garam/natrium, ubah menjadi 150.
@@ -1621,11 +1623,17 @@ ATURAN WAJIB: Perlakukan data 3D LiDAR ini sebagai kebenaran fisik absolut (grou
       // Normalisasi & validasi BPOM via NutritionNormalizerService
       const normalizedData = normalizeAndValidateNutritionData(ocrExtracted);
 
-      // Kembalikan struktur lengkap Master Data + Legacy nutrition format untuk backward compatibility
+      // Kembalikan struktur lengkap Master Data + nilai per Takaran Saji (sesuai label) & per 100g/100ml
+      const servNutr = normalizedData.food_nutrients_serving || normalizedData.food_nutrients_100;
+      const servDisp = normalizedData.serving_display || {};
       const legacyNutrition = {
         productName: normalizedData.master_food.name,
         brand: normalizedData.master_food.brand,
         barcode: normalizedData.master_food.barcode_ean,
+        category: normalizedData.master_food.category,
+        baseUnit: servDisp.unit || normalizedData.master_food.base_unit || 'g',
+        basisType: normalizedData.validation_meta.basis_type_applied || 'per_serving',
+        // Nilai per 100g/100ml (backward compatibility)
         calories: normalizedData.food_nutrients_100.energy_kcal,
         protein: normalizedData.food_nutrients_100.protein_g,
         carbs: normalizedData.food_nutrients_100.carb_total_g,
@@ -1633,9 +1641,23 @@ ATURAN WAJIB: Perlakukan data 3D LiDAR ini sebagai kebenaran fisik absolut (grou
         fiber: normalizedData.food_nutrients_100.dietary_fiber_g,
         sugar: normalizedData.food_nutrients_100.sugar_total_g,
         sodium: normalizedData.food_nutrients_100.sodium_mg,
-        servingName: normalizedData.food_serving_units[0]?.unit_name || 'sajian',
-        servingGram: normalizedData.food_serving_units[0]?.gram_equivalent || 100,
-        servingsPerPackage: ocrExtracted.serving_info?.servings_per_package || 1,
+        // Nilai persis per 1 Takaran Saji sesuai yang tertera di label kemasan
+        perServing: {
+          calories: servNutr.energy_kcal,
+          protein: servNutr.protein_g,
+          carbs: servNutr.carb_total_g,
+          fat: servNutr.fat_total_g,
+          fiber: servNutr.dietary_fiber_g,
+          sugar: servNutr.sugar_total_g,
+          sodium: servNutr.sodium_mg,
+        },
+        servingName: servDisp.urt_label || normalizedData.food_serving_units[0]?.unit_name || 'sajian',
+        servingUrtAmount: servDisp.urt_amount || 1,
+        servingUrtUnit: servDisp.urt_unit || 'sajian',
+        servingSize: servDisp.size || normalizedData.food_serving_units[0]?.gram_equivalent || 100,
+        servingGram: servDisp.size || normalizedData.food_serving_units[0]?.gram_equivalent || 100,
+        servingsPerPackage: servDisp.servings_per_package || ocrExtracted.serving_info?.servings_per_package || 1,
+        netWeight: servDisp.net_weight_metric || null,
         needsReview: normalizedData.validation_meta.needs_review,
         reviewReasons: normalizedData.validation_meta.review_reasons,
       };

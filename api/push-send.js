@@ -39,8 +39,8 @@ export default async function handler(req, res) {
     const payload = JSON.stringify({
       title: title || 'NutriTrack 🥗',
       body: body || 'Pengingat nutrisi dan hidrasi harian untukmu.',
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
+      icon: '/icon-192.png?v=20261213',
+      badge: '/icon-192.png?v=20261213',
       url: url || '/',
       tag: tag || ('nt_push_' + Date.now())
     });

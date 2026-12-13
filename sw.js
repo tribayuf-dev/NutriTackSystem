@@ -2,7 +2,7 @@
 // Handles background push notifications on Lock Screen & Dynamic Island
 // even when the phone is locked or the app/browser is completely closed.
 
-const SW_VERSION = 'nutritrack-sw-v2.0';
+const SW_VERSION = 'nutritrack-sw-v2.1';
 
 // 1. Install & Activate Lifecycle
 self.addEventListener('install', () => {
@@ -31,8 +31,8 @@ self.addEventListener('push', (event) => {
   const title = data.title || 'NutriTrack 🥗';
   const options = {
     body: data.body || 'Pengingat nutrisi & hidrasi harian untukmu.',
-    icon: data.icon || '/icon-192.png',
-    badge: data.badge || '/icon-192.png',
+    icon: data.icon || '/icon-192.png?v=20261213',
+    badge: data.badge || '/icon-192.png?v=20261213',
     tag: data.tag || ('nutritrack_' + Date.now()),
     renotify: true,
     vibrate: [200, 100, 200, 100, 250],

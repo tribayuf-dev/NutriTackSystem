@@ -358,8 +358,8 @@ export default async function handler(req, res) {
         const payload = JSON.stringify({
           title: notif.title,
           body: notif.body,
-          icon: '/icon-192.png',
-          badge: '/icon-192.png',
+          icon: '/icon-192.png?v=20261213',
+          badge: '/icon-192.png?v=20261213',
           url: notif.url || '/',
           tag: notif.tag,
         });

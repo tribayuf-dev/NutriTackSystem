@@ -1,4 +1,4 @@
-/**
+﻿/**
  * NutriTrack – Cloud State Synchronization Endpoint
  * Endpoint: GET / POST /api/cloud-sync
  *
@@ -10,7 +10,7 @@ import {
   getSupabaseConfig,
   supabaseRest,
   verifySupabaseUserFromRequest,
-} from './lib/supabaseClient.js';
+} from '../lib/supabaseClient.js';
 
 export const config = {
   api: {

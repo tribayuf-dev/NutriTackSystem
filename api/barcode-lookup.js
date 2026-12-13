@@ -1,4 +1,4 @@
-/**
+﻿/**
  * NutriTrack - Barcode Lookup API (Vercel Serverless)
  * Endpoint: GET or POST /api/barcode-lookup
  * 
@@ -7,8 +7,8 @@
  * - Lapis 2: Open Food Facts API v2 Fallback (dengan User-Agent wajib & normalisasi BPOM)
  */
 
-import { normalizeAndValidateNutritionData } from './lib/NutritionNormalizerService.js';
-import { STAPLE_FOODS_SEED } from './lib/seedData.js';
+import { normalizeAndValidateNutritionData } from '../lib/NutritionNormalizerService.js';
+import { STAPLE_FOODS_SEED } from '../lib/seedData.js';
 
 export const config = {
   api: { bodyParser: { sizeLimit: '1mb' } },

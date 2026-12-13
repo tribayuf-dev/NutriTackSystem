@@ -1,4 +1,4 @@
-/**
+﻿/**
  * NutriTrack – AI Food Vision API (Vercel Serverless)
  * Endpoint: POST /api/ai-food-scan
  *
@@ -17,8 +17,8 @@
  * Menjamin high-availability, zero single-point-of-failure, dan kecepatan tinggi (sub-2s latency).
  */
 
-import { normalizeAndValidateNutritionData } from './lib/NutritionNormalizerService.js';
-import { STAPLE_FOODS_SEED, PHYSICAL_DENSITIES_SEED } from './lib/seedData.js';
+import { normalizeAndValidateNutritionData } from '../lib/NutritionNormalizerService.js';
+import { STAPLE_FOODS_SEED, PHYSICAL_DENSITIES_SEED } from '../lib/seedData.js';
 import {
   calculateShoelaceArea,
   calculateCentroid,
@@ -29,11 +29,11 @@ import {
   calculateVolumeAndWeight,
   getCategoryHighlightColor,
   normalizePolygonPoints,
-} from './lib/PolygonGeometryHelper.js';
+} from '../lib/PolygonGeometryHelper.js';
 import {
   calculateTrue3DVolumeFromPolygon,
   DEFAULT_CAMERA_INTRINSICS,
-} from './lib/LiDARVolumeCalculatorService.js';
+} from '../lib/LiDARVolumeCalculatorService.js';
 
 export const config = {
   api: { bodyParser: { sizeLimit: '8mb' } },

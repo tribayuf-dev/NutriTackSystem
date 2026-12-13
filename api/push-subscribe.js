@@ -1,4 +1,4 @@
-/**
+﻿/**
  * NutriTrack – Background Web Push Subscription & Schedule Sync Endpoint
  * Endpoint: GET / POST / DELETE /api/push-subscribe
  *
@@ -16,8 +16,8 @@ import {
   deleteSubscriptionRecord,
   getSubscriptionCount,
   getLastCronRun,
-} from './lib/pushStore.js';
-import { verifySupabaseUserFromRequest } from './lib/supabaseClient.js';
+} from '../lib/pushStore.js';
+import { verifySupabaseUserFromRequest } from '../lib/supabaseClient.js';
 
 function sanitizeTime(val, fallback) {
   const s = String(val || '').trim();

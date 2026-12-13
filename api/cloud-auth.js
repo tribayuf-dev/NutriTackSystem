@@ -1,4 +1,4 @@
-/**
+﻿/**
  * NutriTrack – Supabase Cloud Authentication Endpoint
  * Endpoint: GET / POST /api/cloud-auth
  *
@@ -12,7 +12,7 @@ import {
   getSupabaseConfig,
   supabaseFetch,
   verifySupabaseUserFromRequest,
-} from './lib/supabaseClient.js';
+} from '../lib/supabaseClient.js';
 
 function mapAuthErrorId(rawMsg, statusCode) {
   const m = String(rawMsg || '').toLowerCase();

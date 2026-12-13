@@ -1,4 +1,4 @@
-/**
+﻿/**
  * NutriTrack – Cloud Food Image Upload Endpoint (Supabase Storage)
  * Endpoint: POST /api/cloud-image
  *
@@ -12,7 +12,7 @@ import {
   supabaseFetch,
   verifySupabaseUserFromRequest,
   ensureImageBucketExists,
-} from './lib/supabaseClient.js';
+} from '../lib/supabaseClient.js';
 
 export const config = {
   api: {

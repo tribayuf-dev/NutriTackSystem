@@ -1828,8 +1828,61 @@ async function checkPushCloudStatus() {
   }
 }
 
+async function unregisterPushFromCloud() {
+  if (_pushSyncTimer) {
+    clearTimeout(_pushSyncTimer);
+    _pushSyncTimer = null;
+  }
+  const endpoints = new Set();
+  let activeSub = _pushSubscription;
+
+  try {
+    if (!activeSub && 'serviceWorker' in navigator) {
+      const reg = _swRegistration || await navigator.serviceWorker.getRegistration();
+      if (reg && 'pushManager' in reg) {
+        activeSub = await reg.pushManager.getSubscription();
+      }
+    }
+  } catch (_) {}
+
+  if (activeSub && activeSub.endpoint) {
+    endpoints.add(activeSub.endpoint);
+  }
+  try {
+    const cached = JSON.parse(localStorage.getItem('nutritrack_push_sub') || 'null');
+    if (cached && cached.endpoint) endpoints.add(cached.endpoint);
+  } catch (_) {}
+
+  // 1. Hapus record perangkat ini dari server Cloud (Supabase / Redis)
+  for (const ep of endpoints) {
+    try {
+      await fetch('/api/push-subscribe?endpoint=' + encodeURIComponent(ep), {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ endpoint: ep }),
+        keepalive: true
+      });
+    } catch (_) {}
+  }
+
+  // 2. Cabut PushSubscription di browser/OS agar perangkat yang sudah logout mustahil menerima push lagi
+  try {
+    if (activeSub && typeof activeSub.unsubscribe === 'function') {
+      await activeSub.unsubscribe();
+    }
+  } catch (_) {}
+
+  _pushSubscription = null;
+  _pushCloudState.synced = false;
+  _pushCloudState.lastSyncAt = null;
+  _lastSyncedTodaySig = '';
+  try { localStorage.removeItem('nutritrack_push_sub'); } catch (_) {}
+}
+
 async function syncPushToCloud(opts = {}) {
   const silent = opts.silent !== false;
+  // Wajib dalam keadaan login agar perangkat yang sudah logout tidak pernah mendaftarkan push
+  if (!S || !S.u || !S.u.in) return false;
   const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
   if (perm !== 'granted') {
     await checkPushCloudStatus();
@@ -1897,6 +1950,7 @@ async function syncPushToCloud(opts = {}) {
 }
 
 function schedulePushCloudSync(delayMs = 1200) {
+  if (!S || !S.u || !S.u.in) return;
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   if (_pushSyncTimer) clearTimeout(_pushSyncTimer);
   _pushSyncTimer = setTimeout(() => {
@@ -1906,6 +1960,7 @@ function schedulePushCloudSync(delayMs = 1200) {
 }
 
 function maybeSyncPushStatusOnSave() {
+  if (!S || !S.u || !S.u.in) return;
   if (!_pushSubscription) return;
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   const sig = getCurrentPushTodaySig();
@@ -1941,6 +1996,15 @@ async function initServiceWorker() {
       if ('pushManager' in reg) {
         _pushSubscription = await reg.pushManager.getSubscription();
       }
+      // Jika perangkat dalam keadaan LOGOUT, pastikan tidak ada sisa langganan Push yang masih menempel di server
+      if (!S || !S.u || !S.u.in) {
+        let hasCachedSub = false;
+        try { hasCachedSub = Boolean(localStorage.getItem('nutritrack_push_sub')); } catch (_) {}
+        if (_pushSubscription || hasCachedSub) {
+          await unregisterPushFromCloud();
+        }
+        return;
+      }
       if ('Notification' in window && Notification.permission === 'granted') {
         if (!_pushSubscription) {
           await subscribeToPush();
@@ -1952,7 +2016,7 @@ async function initServiceWorker() {
     } catch(e) {
       console.warn('[SW] Register error:', e);
     }
-  } else {
+  } else if (S && S.u && S.u.in) {
     checkPushCloudStatus();
   }
 }
@@ -2077,6 +2141,7 @@ function testNotification() {
 }
 
 function checkScheduledNotifications() {
+  if (!S || !S.u || !S.u.in) return;
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   // Jika Background Push Server 24 Jam sudah aktif & cron berjalan, hindari notifikasi ganda saat membuka aplikasi
   if (_pushCloudState && _pushCloudState.synced && _pushCloudState.cronActive) return;
@@ -5905,6 +5970,7 @@ else if(a=='cloudconnectgo'){submitCloudConnectModal();return}
 else if(a=='cloudsyncnow'){pushCloudState({silent:false,force:true});return}
 else if(a=='cloudpullnow'){pullCloudState({silent:false,preferCloud:true});return}
 else if(a=='lo'){
+  unregisterPushFromCloud();
   S.u.in=false;
   CLOUD_SESSION=null;
   persistCloudSession();
@@ -5968,8 +6034,8 @@ async function doLogin(){
       go('dash');
       render();
       await pullCloudState({silent:false,isFreshLogin:true,differentUser,mergeLocal:!differentUser});
-      if(_pushSubscription && 'Notification' in window && Notification.permission==='granted'){
-        syncPushToCloud({silent:true});
+      if('Notification' in window && Notification.permission==='granted'){
+        syncPushToCloud({silent:true,forceSubscribe:true});
       }
       return;
     }catch(e){
@@ -5983,7 +6049,10 @@ async function doLogin(){
   // Jalur 2: Mode Lokal (jika Supabase belum dikonfigurasi)
   if(S.u.ph){if(em.toLowerCase()!==String(S.u.email||'').toLowerCase()||await hx(pw)!==S.u.ph){if(er)er.textContent='Email atau kata sandi salah.';return}}
   else{if(pw.length<8){if(er)er.textContent='Kata sandi minimal 8 karakter untuk membuat akun di perangkat ini.';return}S.u.ph=await hx(pw);S.u.email=em;if(!S.u.name)S.u.name=em.split('@')[0].replace(/[._-]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase())}
-  S.u.in=true;save();go('dash');render()
+  S.u.in=true;save();go('dash');render();
+  if('Notification' in window && Notification.permission==='granted'){
+    syncPushToCloud({silent:true,forceSubscribe:true});
+  }
 }
 async function chPw(){
   const a=$('#np1').value,b=$('#np2').value;

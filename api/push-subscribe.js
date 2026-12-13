@@ -191,7 +191,8 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true, configured: false });
     }
     try {
-      const { endpoint, deviceId } = req.body || {};
+      const endpoint = req.body?.endpoint || req.query?.endpoint || '';
+      const deviceId = req.body?.deviceId || req.query?.deviceId || '';
       const id = String(deviceId || '').trim() || getDeviceIdFromEndpoint(endpoint);
       if (!id) {
         return res.status(400).json({ error: 'Missing endpoint or deviceId.' });

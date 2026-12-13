@@ -703,8 +703,8 @@ ${(()=>{const cr=calcChrono(L),dGl=calcDayGL(D),gl=dGl.eff,st=gl<=80?['Rendah (O
 function foods(){const q=(FS.q||'').toLowerCase(),F=all().filter(f=>(f.n.toLowerCase().includes(q)||(f.br||'').toLowerCase().includes(q)||(f.bc&&f.bc.toLowerCase().includes(q)))&&(!FS.c||f.cat==FS.c)&&(!FS.b||f.br==FS.b)&&(!FS.s||f.src==FS.s)&&(!FS.t||f.st==FS.t)),sel=(k,l,o)=>`<select class="inp" style="width:auto" data-i="fs-${k}"><option value="">${l}</option>${[...new Set(o)].map(x=>`<option ${FS[k]==x?'selected':''}>${x}</option>`).join('')}</select>`;
 return hd('foods',`<button class="gh fdb-btn" style="display:flex;gap:6px;align-items:center" data-a="im">${MS('upload_file',18)} ${tr('importData')}</button><button class="gh fdb-btn" style="display:flex;gap:6px;align-items:center" data-a="xmst">${MS('download',18)} ${tr('exportMaster')}</button><button class="gh fdb-btn" style="display:flex;gap:6px;align-items:center" data-a="qs">${MS('barcode_scanner',18)} ${tr('scanBarcode')}</button><button class="gh fdb-btn" style="display:flex;gap:6px;align-items:center;background:linear-gradient(135deg,#7c3aed,#2563eb);color:#fff;border:none" data-a="qailabel">${MS('receipt_long',18)} Foto Label Gizi</button><button class="btn fdb-add-btn" data-a="nm">${ic('plus','w-4 h-4')} ${tr('addFoodItem')}</button>`)+`<div class="card"><div class="flex flex-wrap gap-2 mb-3"><input class="inp" style="flex:1;min-width:200px" id="fq" placeholder="${tr('search')}" value="${FS.q||''}">${sel('c',tr('cat'),all().map(f=>f.cat))}${sel('b',tr('brand'),all().map(f=>f.br).filter(Boolean))}${sel('s',tr('source'),all().map(f=>f.src))}${sel('t',tr('status'),all().map(f=>f.st))}</div>${MOB()?mobList(F):''}<div style="overflow-x:auto" class="${MOB()?'hidden':''}"><table><tr><th>${tr('foodName')}<th>${tr('cat')}<th>${tr('portion')}<th>${tr('cal')}<th>${tr('prot')}<th>${tr('carb')}<th>${tr('fat')}<th>${tr('source')}<th>${tr('status')}<th></tr>${F.map(f=>{const dp=fDisp(f);return`<tr class="cursor-pointer" data-a="go" data-r="food/${f.id}"><td><div class="flex items-center gap-3">${fImg(f.id,36,8)}<div><b>${f.n}</b>${f.br?`<div class="mu text-xs">${esc(f.br)}</div>`:''}</div></div><td>${f.cat}<td>${esc(dp.label)}<td>${r0(dp.k)}<td>${r1(dp.p)}<td>${r1(dp.c)}<td>${r1(dp.f)}<td>${f.src}<td>${stB(f.st)}<td style="white-space:nowrap"><button class="ib" data-a="nme" data-id="${f.id}" aria-label="${tr('edit')}">${MS('edit',18)}</button><button class="ib dl" data-a="fd" data-id="${f.id}" aria-label="${tr('delete')}">${MS('delete',18)}</button></tr>`}).join('')}</table>${F.length?'':empty(tr('noLogsPeriod'))}</div></div>`}
 let FS={};
-function food(id){const f=fOf(id);if(!f)return empty('Makanan tidak ditemukan.');const dp=fDisp(f),bu=f.bu||'g',m=(S.mic||{})[id]||MIC[id],r=[['Kalori',dp.k,'kkal'],['Protein',dp.p,'g'],['Karbohidrat',dp.c,'g'],['Lemak',dp.f,'g'],['Serat',dp.fi,'g'],['Gula',dp.su,'g'],['Natrium',dp.na,'mg']],im=S.fimg[id];
-return hd(f.n,`<button class="gh" data-a="go" data-r="foods">‹ Kembali</button><button class="gh" data-a="fv" data-id="${f.id}">${S.fav.includes(f.id)?'★ Favorit':'☆ Favorit'}</button><button class="gh" data-a="nme" data-id="${f.id}">Ubah Item</button><button class="gh" style="color:var(--P)" data-a="fd" data-id="${f.id}">Hapus Item</button><button class="btn" data-a="add" data-fo="${f.id}">Tambahkan ke Jurnal</button>`)+`<div class="grid md:grid-cols-2 gap-4"><div class="card">${im?`<img src="${im}" alt="${f.n}" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin-bottom:12px">`:`<div class="ic" style="width:100%;aspect-ratio:16/9;border-radius:12px;margin-bottom:12px">${MS('nutrition',48)}</div>`}<label class="gh cursor-pointer inline-flex gap-2 items-center mb-3">${MS('add_photo_alternate',18)} ${im?'Ganti Gambar':'Tambah Gambar'}<input type="file" accept="image/*" data-fid="${f.id}" style="display:none"></label><div class="mu text-sm mb-2">${dp.isLbl?'Takaran Saji':'Ukuran Porsi'}: <b>${esc(dp.label)}</b>${dp.isLbl?` <span class="text-xs">(per 100 ${esc(bu)}: ${r0(f.k)} kkal)</span>`:''}</div>${r.map(x=>`<div class="flex justify-between py-2" style="border-top:1px solid var(--ln)"><span>${x[0]}</span><b>${x[1]==null?'–':String(r1(x[1])).replace(/,0$/,'')+' '+x[2]}</b></div>`).join('')}</div><div class="card"><b>Informasi</b><div class="mt-2 text-sm">Merek: ${f.br?esc(f.br):'–'}<br>Sumber: ${f.src}<br>Status Data: ${stB(f.st)}<br>Kategori: ${f.cat}<br>Satuan Dasar: ${esc(bu)}<br>Kepadatan: ${f.d?String(f.d).replace('.',',')+' g/ml':'–'}<br>Porsi: ${Object.keys(f.s).length?Object.entries(f.s).map(([a,b])=>a+' = '+String(r1(b)).replace(/,0$/,'')+' '+bu).join(', '):'–'}<br>Versi data: v${f.v||1}</div><b class="block mt-4">Mikronutrien</b>${f.mi?vMi(f):m?Object.entries(m).map(([k,v])=>`<div class="flex justify-between text-sm py-1"><span>${k}</span><b>${v}</b></div>`).join(''):'<div class="mu text-sm mt-1">Data mikronutrien belum tersedia untuk makanan ini.</div>'}<p class="mu text-xs mt-3">Data contoh untuk prototipe; nilai belum diverifikasi secara independen.</p></div></div>`}
+function food(id){const f=fOf(id);if(!f)return empty('Makanan tidak ditemukan.');const dp=fDisp(f),bu=f.bu||'g',m=(S.mic||{})[id]||MIC[id],r=[['Protein',dp.p,'g','var(--P)'],['Karbohidrat',dp.c,'g','var(--C)'],['Lemak Total',dp.f,'g','var(--F)'],['Serat',dp.fi,'g','var(--FI)'],['Gula',dp.su,'g','#f59e0b'],['Natrium',dp.na,'mg','#64748b']],im=S.fimg[id];
+return hd(f.n,`<button class="gh" data-a="go" data-r="foods">‹ Kembali</button><button class="gh" data-a="fv" data-id="${f.id}">${S.fav.includes(f.id)?'★ Favorit':'☆ Favorit'}</button><button class="gh" data-a="nme" data-id="${f.id}">Ubah Item</button><button class="gh" style="color:var(--P)" data-a="fd" data-id="${f.id}">Hapus Item</button><button class="btn" data-a="add" data-fo="${f.id}">Tambahkan ke Jurnal</button>`)+`<div class="grid md:grid-cols-2 gap-4"><div class="card">${im?`<img src="${im}" alt="${f.n}" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin-bottom:12px">`:`<div class="ic" style="width:100%;aspect-ratio:16/9;border-radius:12px;margin-bottom:12px">${MS('nutrition',48)}</div>`}<label class="gh cursor-pointer inline-flex gap-2 items-center mb-3">${MS('add_photo_alternate',18)} ${im?'Ganti Gambar':'Tambah Gambar'}<input type="file" accept="image/*" data-fid="${f.id}" style="display:none"></label><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;margin-bottom:10px;background:linear-gradient(135deg,rgba(16,185,129,0.1),rgba(37,99,235,0.06));border:1.5px solid rgba(16,185,129,0.28);border-radius:12px"><div><div style="font-size:11px;font-weight:700;color:var(--mu)">${dp.isLbl?'Takaran Saji':'Ukuran Porsi'}</div><div style="font-size:14px;font-weight:800;color:var(--tx)">${esc(dp.label)}</div>${dp.isLbl?`<div style="font-size:11px;color:var(--mu);margin-top:1px">Setara per 100 ${esc(bu)}: ${r0(f.k)} kkal</div>`:''}</div><div style="text-align:right"><b style="font-size:22px;font-weight:800;color:var(--pr)">${String(r1(dp.k)).replace(/,0$/,'')}</b><span style="font-size:11.5px;font-weight:700;color:var(--mu);margin-left:3px">kkal</span></div></div><div style="background:var(--tk);border:1px solid var(--ln);border-radius:12px;padding:2px 12px">${r.map((x,idx)=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;${idx?'border-top:1px solid var(--ln)':''}"><span style="display:inline-flex;align-items:center;gap:7px;font-size:13.5px"><span style="width:7px;height:7px;border-radius:9999px;background:${x[3]};display:inline-block"></span>${x[0]}</span><b style="font-size:14px">${x[1]==null?'–':String(r1(x[1])).replace(/,0$/,'')+' '+x[2]}</b></div>`).join('')}</div></div><div class="card"><b>Informasi</b><div class="mt-2 text-sm" style="line-height:1.7">Merek: <b>${f.br?esc(f.br):'–'}</b><br>Sumber: ${f.src}<br>Status Data: ${stB(f.st)}<br>Kategori: ${f.cat}<br>Satuan Dasar: <b>${esc(bu)}</b><br>Kepadatan: ${f.d?String(f.d).replace('.',',')+' g/ml':'–'}<br>Porsi: ${Object.keys(f.s).length?Object.entries(f.s).map(([a,b])=>a+' = '+String(r1(b)).replace(/,0$/,'')+' '+bu).join(', '):'–'}<br>Versi data: v${f.v||1}</div><b class="block mt-4">Mikronutrien</b>${f.mi?vMi(f):m?Object.entries(m).map(([k,v])=>`<div class="flex justify-between text-sm py-1"><span>${k}</span><b>${v}</b></div>`).join(''):'<div class="mu text-sm mt-1">Data mikronutrien belum tersedia untuk makanan ini.</div>'}<p class="mu text-xs mt-3">Data contoh untuk prototipe; nilai belum diverifikasi secara independen.</p></div></div>`}
 function rec(){const sv=S.rcp,tabs=`<span class="flex gap-2"><button class="chip ${RT=='b'?'on':''}" data-a="rtb" data-v="b">Pembuat Resep</button><button class="chip ${RT=='s'?'on':''}" data-a="rtb" data-v="s">My Saved Recipes (${sv.length})</button></span>`;
 if(RT=='s')return hd('Recipes',tabs)+(sv.length?`<div class="grid md:grid-cols-2 gap-4">${sv.slice().reverse().map(r=>{const t=rtot(r.r);return`<div class="card"><div class="flex gap-3">${fImg(r.fid,64,14)}<div class="flex-1 min-w-0"><b class="block truncate">${r.n}</b><div class="mu text-xs">${r.r.length} bahan · ${n0(t.g)} g · disimpan ${fD(r.d)}</div><div class="text-sm mt-1"><b>${n0(t.k)}</b> kkal · P ${r1(t.p)} · K ${r1(t.c)} · L ${r1(t.f)}</div></div></div><div class="mu text-xs mt-3">${r.r.map(x=>{const fo=fOf(x[0]);if(!fo)return'';const qNum=num(x[1]);const qVal=(Number.isFinite(qNum)&&qNum>0)?qNum:'–';const uVal=x[2]||'g';return`${fo.n} ${qVal} ${uVal}`}).filter(Boolean).join(', ')}</div><div class="flex gap-2 mt-3"><button class="gh" data-a="re" data-id="${r.id}">${MS('edit',16)} Edit</button><button class="gh" style="color:var(--P)" data-a="rd" data-id="${r.id}">${MS('delete',16)} Hapus</button></div></div>`}).join('')}</div>`:empty('Belum ada resep tersimpan.','<button class="btn" data-a="rtb" data-v="b">Buat Resep</button>'));
 if(!B)B={n:'Nasi Goreng',img:'',r:[['nasi',200,'g'],['telur',1,'butir'],['ayam',50,'g'],['minyak',10,'g'],['kecap',10,'ml']]};const tot=rtot(B.r),pr=o=>`<div class="grid grid-cols-5 gap-2 text-center mt-2">${[['Kalori',o.k,'kkal'],['Protein',o.p,'g'],['Karbo',o.c,'g'],['Lemak',o.f,'g'],['Serat',o.fi,'g']].map(x=>`<div class="card" style="padding:10px;background:var(--tk)"><div class="mu" style="font-size:11px">${x[0]}</div><b>${x[0]=='Kalori'?n0(x[1]):r1(x[1])}</b><div class="mu" style="font-size:10px">${x[2]}</div></div>`).join('')}</div>`;
@@ -2920,14 +2920,14 @@ if(NM){const n=NM,nu=(k,l,u,ph)=>`<label class="text-sm font-semibold">${l}${u?`
 return`<div class="ov" role="dialog" aria-modal="true"><div class="card w-full max-w-lg overflow-auto" style="max-height:calc(100vh - 48px)"><div class="flex justify-between mb-3"><b>${n.eid?'Ubah':'Tambah'} Item Makanan</b><button data-a="nmx" aria-label="Tutup">✕</button></div><div style="width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:var(--tk2);display:flex;align-items:center;justify-content:center">${n.img?`<img src="${n.img}" alt="" style="width:100%;height:100%;object-fit:cover">`:MS('add_photo_alternate',44,'color:var(--pr)')}</div><label class="gh cursor-pointer inline-flex mt-2">${n.img?'Ganti Gambar':'Pilih Gambar'}<input type="file" accept="image/*" id="nmimg" style="display:none"></label>
 <div class="grid grid-cols-2 gap-3 mt-3"><label class="text-sm font-semibold col-span-2">Nama Makanan<input class="inp mt-1" data-i="nm-n" value="${esc(n.n)}"></label><label class="text-sm font-semibold">Merek (opsional)<input class="inp mt-1" data-i="nm-br" value="${esc(n.br)}"></label><label class="text-sm font-semibold">Kategori<select class="inp mt-1" data-i="nm-cat">${CATS.slice(1).map(c=>`<option ${n.cat==c?'selected':''}>${c}</option>`).join('')}</select></label><label class="text-sm font-semibold col-span-2">Barcode (opsional)<input class="inp mt-1" data-i="nm-bc" placeholder="mis. 8992753123456" value="${esc(n.bc||'')}"></label></div>
 <div class="font-bold mt-4 mb-2">Basis nilai nutrisi</div><div class="flex gap-2 flex-wrap">${bs.map(x=>`<button class="chip ${n.basis==x[0]?'on':''}" data-a="nmb" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>${n.basis!='100'?`<div class="mt-3">${nu('w',n.basis=='serv'?'Berat 1 sajian':'Berat 1 kemasan','g')}<p class="mu text-xs mt-1">Nilai nutrisi di bawah adalah ${bl} dan otomatis dikonversi ke per 100 g.</p></div>`:''}
-<div class="font-bold mt-4 mb-2">Nilai nutrisi ${bl}</div><div class="grid grid-cols-2 gap-3">${nu('k','Kalori','kkal')}${nu('p','Protein','g','kosong = 0')}${nu('c','Karbohidrat','g','kosong = 0')}${nu('f','Lemak','g','kosong = 0')}${nu('fi','Serat','g','kosong = tidak diketahui')}${nu('su','Gula','g','kosong = tidak diketahui')}${nu('na','Natrium','mg','kosong = tidak diketahui')}</div>
+<div style="margin-top:14px;padding:12px;background:var(--tk);border:1px solid var(--ln);border-radius:14px"><div style="font-weight:700;font-size:13px;margin-bottom:9px">Nilai nutrisi ${bl}</div><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;padding:10px 12px;background:linear-gradient(135deg,rgba(16,185,129,0.11),rgba(37,99,235,0.06));border:1.5px solid rgba(16,185,129,0.28);border-radius:12px"><div style="min-width:0;flex:1"><div style="font-weight:800;font-size:13.5px;color:var(--tx)">Kalori / Energi</div><div style="font-size:11px;color:var(--mu)">${bl}</div></div><div style="display:flex;align-items:center;gap:6px;flex-shrink:0"><input style="width:88px;text-align:right;font-weight:800;background:var(--cd);border:1px solid var(--ln);border-radius:10px;padding:6px 10px;font-size:17px;color:var(--pr);box-sizing:border-box" type="text" inputmode="decimal" autocomplete="off" data-ce data-i="nm-k" placeholder="0" value="${esc(n.k)}"><span style="font-weight:700;font-size:12px;color:var(--mu)">kkal</span></div></div><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px">${[['p','Protein','g','var(--P)','0'],['c','Karbohidrat','g','var(--C)','0'],['f','Lemak','g','var(--F)','0']].map(y=>`<div style="padding:8px 6px 6px;background:var(--cd);border:1px solid var(--ln);border-radius:11px;text-align:center;min-width:0"><div style="display:flex;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:600;color:var(--mu)"><span style="width:6px;height:6px;border-radius:9999px;background:${y[3]};display:inline-block;flex-shrink:0"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${y[1]}</span></div><input style="width:100%;min-width:0;text-align:center;font-weight:800;background:var(--tk);border:1px solid var(--ln);border-radius:8px;padding:5px 4px;margin:5px 0 3px;font-size:16px;color:var(--tx);box-sizing:border-box" type="text" inputmode="decimal" autocomplete="off" data-ce data-i="nm-${y[0]}" placeholder="${y[4]}" value="${esc(n[y[0]])}"><div style="font-size:10.5px;color:var(--mu)">${y[2]}</div></div>`).join('')}</div><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">${[['fi','Serat','g','var(--FI)','–'],['su','Gula','g','#f59e0b','–'],['na','Natrium','mg','#64748b','–']].map(y=>`<div style="padding:8px 6px 6px;background:var(--cd);border:1px solid var(--ln);border-radius:11px;text-align:center;min-width:0"><div style="display:flex;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:600;color:var(--mu)"><span style="width:6px;height:6px;border-radius:9999px;background:${y[3]};display:inline-block;flex-shrink:0"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${y[1]}</span></div><input style="width:100%;min-width:0;text-align:center;font-weight:800;background:var(--tk);border:1px solid var(--ln);border-radius:8px;padding:5px 4px;margin:5px 0 3px;font-size:16px;color:var(--tx);box-sizing:border-box" type="text" inputmode="decimal" autocomplete="off" data-ce data-i="nm-${y[0]}" placeholder="${y[4]}" value="${esc(n[y[0]])}"><div style="font-size:10.5px;color:var(--mu)">${y[2]}</div></div>`).join('')}</div></div>
 <div class="font-bold mt-4 mb-1">Porsi tambahan</div><p class="mu text-xs mb-2">Contoh: mangkuk = 250 g. Porsi ini tersedia sebagai satuan saat mencatat makanan.</p>${n.sv.map((r,i)=>`<div class="flex gap-2 mb-2"><input class="inp" placeholder="Nama (mis. mangkuk)" data-i="nms-${i}-n" value="${esc(r.n)}"><input class="inp" style="width:110px" type="text" inputmode="decimal" data-ce placeholder="gram" data-i="nms-${i}-g" value="${esc(r.g)}"><button class="ib" data-a="nsr" data-v="${i}" aria-label="Hapus porsi">${MS('close',18)}</button></div>`).join('')}<button class="gh" data-a="nsa">+ Tambah Porsi</button>
 <div class="mt-4">${nu('d','Kepadatan (opsional)','g/ml','mis. 1,03')}<p class="mu text-xs mt-1">Isi agar satuan ml, l, cangkir, sdm, dan sdt tersedia untuk item ini.</p></div>${nmMi(n)}${n.e?`<div class="text-sm mt-3" style="color:var(--P)">${n.e}</div>`:''}<button class="btn w-full justify-center mt-4" data-a="nms">${n.eid?'Simpan Perubahan':'Simpan Item'}</button><p class="mu text-xs mt-2">${n.eid?'Perubahan menaikkan versi item. Catatan jurnal lama tidak berubah.':'Item disimpan dengan status Buatan sendiri dan gambarnya tampil di seluruh menu.'}</p></div></div>`}
 if(!MD)return'';const x=MD,q=(x.q||'').toLowerCase(),cur=x.fo&&fOf(x.fo);let b;
 const tabs=x.id?'':`<div class="flex gap-2 mb-3"><button class="chip ${x.tab=='db'?'on':''}" data-a="mtb" data-v="db">Dari Database</button><button class="chip ${x.tab=='man'?'on':''}" data-a="mtb" data-v="man">Input Manual</button></div>`,
 mt=`<div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3"><select class="inp" id="mm" style="height:44px">${MEALS.map(m=>`<option value="${m[0]}" ${m[0]==x.m?'selected':''}>${m[1]}</option>`).join('')}</select><div class="grid grid-cols-2 gap-2 sm:contents"><input class="inp text-left" id="mt" type="time" value="${x.t}" style="height:44px"><input class="inp text-left" id="md" type="date" max="${td}" value="${x.d}" style="height:44px"></div></div>`;
-if(x.mode=='man'){const mn=x.mn,mi=(k,l,u)=>`<label class="text-sm font-semibold">${l}${u?` (${u})`:''}<input class="inp mt-1" type="text" inputmode="decimal" autocomplete="off" data-ce data-i="mn-${k}" value="${esc(mn[k])}"></label>`;
-b=`<div class="flex gap-2 items-center"><label class="text-sm font-semibold flex-1">Nama makanan<input class="inp mt-1" data-i="mn-n" value="${esc(mn.n)}" placeholder="mis. Nasi padang bungkus"></label><button class="ib self-end mb-0.5 ${VOICE_RECORDING?'animate-pulse':''}" style="${VOICE_RECORDING?'background:#ffe4e6;color:#e11d48;border:1px solid #f43f5e':''}" data-a="voiceinput" aria-label="Dikte Suara" title="Bicara untuk mengisi nama makanan">${MS(VOICE_RECORDING?'mic':'mic_none',20,VOICE_RECORDING?'color:#e11d48':'')}</button></div><label class="text-sm font-semibold block mt-3">Keterangan jumlah (opsional)<input class="inp mt-1" data-i="mn-lb" value="${esc(mn.lb)}" placeholder="mis. 1 bungkus"></label><div class="grid grid-cols-2 gap-3 mt-3">${mi('k','Kalori','kkal')}${mi('p','Protein','g')}${mi('c','Karbohidrat','g')}${mi('f','Lemak','g')}${mi('fi','Serat','g')}${mi('su','Gula','g')}${mi('na','Natrium','mg')}</div><p class="mu text-xs mt-2">Kolom nutrisi selain kalori boleh kosong (dianggap 0). Catatan manual tidak bergantung pada Food Database.</p>${mt}${x.e?`<div class="text-sm mt-2" style="color:var(--P)">${x.e}</div>`:''}<button class="btn w-full justify-center mt-4" data-a="okm">${x.id?'Simpan Perubahan':'Tambahkan ke Waktu Makan'}</button>`}
+if(x.mode=='man'){const mn=x.mn;
+b=`<div class="flex gap-2 items-center"><label class="text-sm font-semibold flex-1">Nama makanan<input class="inp mt-1" data-i="mn-n" value="${esc(mn.n)}" placeholder="mis. Nasi padang bungkus"></label><button class="ib self-end mb-0.5 ${VOICE_RECORDING?'animate-pulse':''}" style="${VOICE_RECORDING?'background:#ffe4e6;color:#e11d48;border:1px solid #f43f5e':''}" data-a="voiceinput" aria-label="Dikte Suara" title="Bicara untuk mengisi nama makanan">${MS(VOICE_RECORDING?'mic':'mic_none',20,VOICE_RECORDING?'color:#e11d48':'')}</button></div><label class="text-sm font-semibold block mt-3">Keterangan jumlah (opsional)<input class="inp mt-1" data-i="mn-lb" value="${esc(mn.lb)}" placeholder="mis. 1 bungkus"></label><div style="margin-top:12px;padding:12px;background:var(--tk);border:1px solid var(--ln);border-radius:14px"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;padding:10px 12px;background:linear-gradient(135deg,rgba(16,185,129,0.11),rgba(37,99,235,0.06));border:1.5px solid rgba(16,185,129,0.28);border-radius:12px"><div style="min-width:0;flex:1"><div style="font-weight:800;font-size:13.5px;color:var(--tx)">Kalori / Energi</div><div style="font-size:11px;color:var(--mu)">Wajib diisi</div></div><div style="display:flex;align-items:center;gap:6px;flex-shrink:0"><input style="width:88px;text-align:right;font-weight:800;background:var(--cd);border:1px solid var(--ln);border-radius:10px;padding:6px 10px;font-size:17px;color:var(--pr);box-sizing:border-box" type="text" inputmode="decimal" autocomplete="off" data-ce data-i="mn-k" placeholder="0" value="${esc(mn.k)}"><span style="font-weight:700;font-size:12px;color:var(--mu)">kkal</span></div></div><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px">${[['p','Protein','g','var(--P)'],['c','Karbohidrat','g','var(--C)'],['f','Lemak','g','var(--F)']].map(y=>`<div style="padding:8px 6px 6px;background:var(--cd);border:1px solid var(--ln);border-radius:11px;text-align:center;min-width:0"><div style="display:flex;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:600;color:var(--mu)"><span style="width:6px;height:6px;border-radius:9999px;background:${y[3]};display:inline-block;flex-shrink:0"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${y[1]}</span></div><input style="width:100%;min-width:0;text-align:center;font-weight:800;background:var(--tk);border:1px solid var(--ln);border-radius:8px;padding:5px 4px;margin:5px 0 3px;font-size:16px;color:var(--tx);box-sizing:border-box" type="text" inputmode="decimal" autocomplete="off" data-ce data-i="mn-${y[0]}" placeholder="0" value="${esc(mn[y[0]])}"><div style="font-size:10.5px;color:var(--mu)">${y[2]}</div></div>`).join('')}</div><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">${[['fi','Serat','g','var(--FI)'],['su','Gula','g','#f59e0b'],['na','Natrium','mg','#64748b']].map(y=>`<div style="padding:8px 6px 6px;background:var(--cd);border:1px solid var(--ln);border-radius:11px;text-align:center;min-width:0"><div style="display:flex;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:600;color:var(--mu)"><span style="width:6px;height:6px;border-radius:9999px;background:${y[3]};display:inline-block;flex-shrink:0"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${y[1]}</span></div><input style="width:100%;min-width:0;text-align:center;font-weight:800;background:var(--tk);border:1px solid var(--ln);border-radius:8px;padding:5px 4px;margin:5px 0 3px;font-size:16px;color:var(--tx);box-sizing:border-box" type="text" inputmode="decimal" autocomplete="off" data-ce data-i="mn-${y[0]}" placeholder="0" value="${esc(mn[y[0]])}"><div style="font-size:10.5px;color:var(--mu)">${y[2]}</div></div>`).join('')}</div></div><p class="mu text-xs mt-2">Kolom nutrisi selain kalori boleh kosong (dianggap 0). Catatan manual tidak bergantung pada Food Database.</p>${mt}${x.e?`<div class="text-sm mt-2" style="color:var(--P)">${x.e}</div>`:''}<button class="btn w-full justify-center mt-4" data-a="okm">${x.id?'Simpan Perubahan':'Tambahkan ke Waktu Makan'}</button>`}
 else if(!x.fo){const qq=q.trim(),tabq=qq?'a':(x.qt||(qlist('r',x.m).length?'r':'a')),mkRow=(f,qty,u)=>{const c=toG(f,num(qty)||1,u),sn=snap(f,c.g||0),fv=S.fav.includes(f.id);return`<div class="flex items-center gap-1" style="border-top:1px solid var(--ln)"><button class="flex-1 text-left py-2 flex items-center gap-3 min-w-0" data-a="pick" data-id="${f.id}">${fImg(f.id,40,10)}<span class="min-w-0"><b class="text-sm block truncate">${f.n}</b><span class="mu text-xs">${f.br?esc(f.br)+' · ':''}${qty} ${u} · ${n0(sn.k)} kkal</span></span></button><button class="ib" data-a="fv" data-id="${f.id}" aria-label="Favorit">${MS(fv?'star':'star_border',20,fv?'color:var(--C)':'')}</button><button class="ib" style="background:var(--tk);color:var(--pr)" data-a="qk" data-id="${f.id}" data-q="${qty}" data-u="${u}" aria-label="Tambah cepat">${MS('add',20)}</button></div>`};
 let lst;if(tabq=='a'){lst=all().filter(f=>(f.n.toLowerCase().includes(q)||(f.br||'').toLowerCase().includes(q)||(f.al||[]).some(a=>a.toLowerCase().includes(q)))&&(x.cat=='Semua'||f.cat==x.cat)).map(f=>{const d=defQ(f);return mkRow(f,d[0],d[1])})}else if(tabq=='r'||tabq=='s')lst=qlist(tabq,x.m).map(o=>mkRow(fOf(o.id),o.lq,o.lu));else lst=S.fav.map(fOf).filter(Boolean).map(f=>{const d=defQ(f);return mkRow(f,d[0],d[1])});
 b=`<div class="flex gap-2 items-center"><input class="inp flex-1" id="sq" placeholder="Cari makanan atau minuman..." value="${esc(x.q||'')}"><button class="ib ${VOICE_RECORDING?'animate-pulse':''}" style="${VOICE_RECORDING?'background:#ffe4e6;color:#e11d48;border:1px solid #f43f5e':''}" data-a="voiceinput" aria-label="Dikte Suara" title="Bicara untuk mencari/mencatat makanan (contoh: 'nasi putih 200 gram')">${MS(VOICE_RECORDING?'mic':'mic_none',20,VOICE_RECORDING?'color:#e11d48':'')}</button></div>${qq?'':`<div class="flex gap-2 mt-3 overflow-x-auto">${[['r','Terakhir'],['s','Sering'],['f','Favorit'],['a','Semua']].map(t=>`<button class="chip ${tabq==t[0]?'on':''}" data-a="qt" data-v="${t[0]}">${t[1]}</button>`).join('')}<button class="chip" data-a="qs">${MS('barcode_scanner',14)} Pindai</button></div>`}${tabq=='a'?`<div class="flex gap-2 overflow-x-auto my-3">${CATS.map(c=>`<button class="chip ${x.cat==c?'on':''}" data-a="mc" data-v="${c}">${c}</button>`).join('')}</div>`:'<div class="mu text-xs my-2">Ketuk + untuk menambah cepat dengan jumlah terakhir, atau ketuk nama untuk mengatur jumlah.</div>'}${lst.join('')||empty(tabq=='f'?'Belum ada favorit. Ketuk bintang pada makanan untuk menambahkannya.':tabq=='a'?'Tidak ada hasil. Coba kata lain, tambahkan item baru di Food Database, atau gunakan Input Manual.':'Belum ada riwayat. Catat makanan terlebih dahulu.')}`}
@@ -2936,7 +2936,7 @@ b=`<div class="flex justify-between items-center"><span class="flex items-center
 <label class="text-sm font-semibold block mt-3">${fo.bu==='ml'?'Volume':'Berat'} sebenarnya (${esc(fo.bu||'g')}, opsional)<input class="inp mt-1" id="mg" type="text" inputmode="decimal" autocomplete="off" data-ce value="${esc(x.gx)}" placeholder="menggantikan hasil konversi satuan"></label>
 <div class="mt-3"><div class="text-sm font-semibold mb-1">Hitung dari target</div><div class="flex gap-2"><select class="inp" id="tn" style="width:auto"><option value="p" ${x.tn=='p'?'selected':''}>Protein</option><option value="k" ${x.tn=='k'?'selected':''}>Kalori</option><option value="c" ${x.tn=='c'?'selected':''}>Karbohidrat</option><option value="f" ${x.tn=='f'?'selected':''}>Lemak</option></select><input class="inp" id="tv" type="text" inputmode="decimal" autocomplete="off" data-ce value="${esc(x.tv)}" placeholder="mis. 30"><button class="gh" data-a="tgc">Hitung</button></div><p class="mu text-xs mt-1">Menghitung jumlah (${esc(fo.bu||'g')}) agar nutrisi yang dipilih mencapai target tersebut.</p></div>
 ${x.id&&cur&&x.p100?`<label class="flex items-center gap-2 text-sm mt-3"><input type="checkbox" id="mf" ${x.fresh?'checked':''} style="width:18px;height:18px;accent-color:var(--pc)"> Hitung ulang dengan data terbaru item${diff?' <span class="act" style="font-size:10px">data item berubah</span>':''}</label>`:''}
-${x.ld?`<div class="sk mt-4"></div><div class="sk mt-2" style="width:60%"></div><div class="mu text-xs mt-2">Menghitung…</div>`:`<div class="grid grid-cols-4 gap-2 mt-4 text-center">${[['Kalori',s.k,'kkal','k'],['Protein',s.p,'g','p'],['Karbo',s.c,'g','c'],['Lemak',s.f,'g','f'],['Serat',s.fi,'g','fi'],['Gula',s.su,'g','su'],['Natrium',s.na,'mg','na']].map(y=>`<div class="card" style="padding:8px;background:var(--tk)"><div class="mu" style="font-size:10px">${y[0]}</div><b class="text-sm">${!ok||pv[y[3]]==null?'–':(y[0]=='Kalori'||y[0]=='Natrium'?n0(y[1]):r1(y[1]))}</b><div class="mu" style="font-size:10px">${y[2]}</div></div>`).join('')}</div><div class="mu text-xs mt-2">${ok?'= '+String(r1(c0.g)).replace(/,0$/,'')+' '+(fo.bu||'g')+' '+(c0.est?'(sesuai porsi)':''):'Jumlah atau satuan belum valid.'}</div>`}${x.e?`<div class="text-sm mt-2" style="color:var(--P)">${x.e}</div>`:''}<button class="btn w-full justify-center mt-4" data-a="ok" ${x.ld?'disabled':''}>${x.id?'Simpan Perubahan':'Tambahkan ke Waktu Makan'}</button>`}
+${x.ld?`<div class="sk mt-4"></div><div class="sk mt-2" style="width:60%"></div><div class="mu text-xs mt-2">Menghitung…</div>`:`<div style="margin-top:14px;padding:12px;background:var(--tk);border:1px solid var(--ln);border-radius:14px"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;margin-bottom:8px;background:linear-gradient(135deg,rgba(16,185,129,0.11),rgba(37,99,235,0.06));border:1.5px solid rgba(16,185,129,0.28);border-radius:12px"><div><div style="font-size:13px;font-weight:800;color:var(--tx)">Energi Total</div><div style="font-size:11px;color:var(--mu)">${ok?'= '+String(r1(c0.g)).replace(/,0$/,'')+' '+(fo.bu||'g')+(c0.est?' (sesuai porsi)':''):'Jumlah atau satuan belum valid'}</div></div><div style="text-align:right"><b style="font-size:20px;font-weight:800;color:var(--pr)">${!ok||pv.k==null?'–':n0(s.k)}</b><span style="font-size:11.5px;font-weight:700;color:var(--mu);margin-left:3px">kkal</span></div></div><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px">${[['Protein',s.p,'g','p','var(--P)'],['Karbohidrat',s.c,'g','c','var(--C)'],['Lemak',s.f,'g','f','var(--F)']].map(y=>`<div style="padding:8px 6px;background:var(--cd);border:1px solid var(--ln);border-radius:10px;text-align:center"><div style="display:flex;align-items:center;justify-content:center;gap:4px;font-size:10.5px;font-weight:600;color:var(--mu)"><span style="width:6px;height:6px;border-radius:9999px;background:${y[4]};display:inline-block"></span>${y[0]}</div><b style="display:block;font-size:15px;margin-top:3px;color:var(--tx)">${!ok||pv[y[3]]==null?'–':r1(y[1])}</b><div style="font-size:10px;color:var(--mu)">${y[2]}</div></div>`).join('')}</div><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">${[['Serat',s.fi,'g','fi','var(--FI)'],['Gula',s.su,'g','su','#f59e0b'],['Natrium',s.na,'mg','na','#64748b']].map(y=>`<div style="padding:8px 6px;background:var(--cd);border:1px solid var(--ln);border-radius:10px;text-align:center"><div style="display:flex;align-items:center;justify-content:center;gap:4px;font-size:10.5px;font-weight:600;color:var(--mu)"><span style="width:6px;height:6px;border-radius:9999px;background:${y[4]};display:inline-block"></span>${y[0]}</div><b style="display:block;font-size:15px;margin-top:3px;color:var(--tx)">${!ok||pv[y[3]]==null?'–':(y[0]=='Natrium'?n0(y[1]):r1(y[1]))}</b><div style="font-size:10px;color:var(--mu)">${y[2]}</div></div>`).join('')}</div></div>`}${x.e?`<div class="text-sm mt-2" style="color:var(--P)">${x.e}</div>`:''}<button class="btn w-full justify-center mt-4" data-a="ok" ${x.ld?'disabled':''}>${x.id?'Simpan Perubahan':'Tambahkan ke Waktu Makan'}</button>`}
 return`<div class="ov" role="dialog" aria-modal="true"><div class="card w-full max-w-lg overflow-auto" style="max-height:calc(100vh - 48px)"><div class="flex justify-between mb-3"><b>${x.id?'Ubah':'Tambah'} Makanan</b><button data-a="x" aria-label="Tutup">✕</button></div>${tabs}${b}</div></div>`}
 
 const BC_CATALOG={
@@ -3657,84 +3657,119 @@ function vAim(){
       sugar: Math.round(((Number(n.sugar)||0) * sSize / 100) * 100) / 100,
       sodium: Math.round(((Number(n.sodium)||0) * sSize / 100) * 100) / 100,
     };
+    const autoScaleOn = a.labelAutoScale !== false;
+    const netTotal = Math.round(sSize * sPack * 100) / 100;
     const unitOpts = [...new Set(['g','ml','pcs','kapsul','tablet','butir',sUnit])];
-    const nu = (k, l, u, val) => `<div class="card text-center" style="padding:8px 4px;background:var(--tk)"><div class="mu text-xs" style="font-size:11px">${l}</div><input class="text-center font-bold w-full" style="background:transparent;border:none;padding:2px 0;font-size:16px" type="text" inputmode="decimal" data-ce id="ailn-${k}" value="${val!=null?val:''}"><div class="mu text-xs" style="font-size:10px">${u}</div></div>`;
+    const nu = (k, l, u, val, dot) => `<div style="padding:9px 6px 7px;background:var(--cd);border:1px solid var(--ln);border-radius:12px;text-align:center;display:flex;flex-direction:column;justify-content:space-between;min-width:0;box-sizing:border-box"><div style="display:flex;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:600;color:var(--mu);min-width:0"><span style="width:6px;height:6px;border-radius:9999px;background:${dot};display:inline-block;flex-shrink:0"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${l}</span></div><input class="aim-lbl-nutr" style="width:100%;min-width:0;text-align:center;font-weight:800;background:var(--tk);border:1px solid var(--ln);border-radius:8px;padding:5px 4px;margin:5px 0 3px;font-size:16px;color:var(--tx);box-sizing:border-box" type="text" inputmode="decimal" data-ce id="ailn-${k}" value="${val!=null?val:''}"><div style="font-size:10.5px;font-weight:500;color:var(--mu)">${u}</div></div>`;
 
-    return `<div class="ov" role="dialog" aria-modal="true"><div class="card w-full max-w-lg overflow-auto" style="max-height:calc(100vh - 48px)">
-    <div class="flex justify-between items-start mb-2">
-      <div>
-        <b class="text-lg">Tinjau Informasi Nilai Gizi</b>
-        <div class="mu text-xs mt-0.5 flex flex-wrap items-center gap-2">
-          <span>Sesuai Takaran Saji pada label kemasan</span>
-          ${a.providerUsed ? `<span class="badge" style="background:rgba(124,58,237,0.12);color:#7c3aed;padding:2px 7px;border-radius:6px;font-size:10px;font-weight:600">🤖 ${esc(a.providerUsed)}${a.latencyMs ? ' • ' + (a.latencyMs/1000).toFixed(1) + 's' : ''}</span>` : ''}
+    return `<div class="ov" role="dialog" aria-modal="true"><div class="card w-full max-w-lg" style="max-height:calc(100vh - 36px);overflow-y:auto;overflow-x:hidden;padding:16px;box-sizing:border-box">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid var(--ln)">
+      <div style="min-width:0;flex:1">
+        <b style="font-size:16.5px;display:block;line-height:1.25;color:var(--tx)">Tinjau Informasi Nilai Gizi</b>
+        <div style="font-size:11.5px;color:var(--mu);margin-top:2px">Nilai nutrisi otomatis mengikuti Takaran Saji</div>
+        ${a.providerUsed ? `<div style="margin-top:6px"><span style="display:inline-flex;align-items:center;gap:4px;background:rgba(124,58,237,0.11);color:#7c3aed;padding:3px 9px;border-radius:9999px;font-size:10.5px;font-weight:600;max-width:100%">🤖 ${esc(a.providerUsed)}${a.latencyMs ? ' • ' + (a.latencyMs/1000).toFixed(1) + 's' : ''}</span></div>` : ''}
+      </div>
+      <button class="ib" style="flex-shrink:0" data-a="aimx" aria-label="Tutup">${MS('close',20)}</button>
+    </div>
+
+    ${a.fallbackNotice ? `<div style="padding:10px 12px;margin-bottom:12px;font-size:12px;display:flex;align-items:flex-start;gap:8px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);color:#b45309;border-radius:12px;line-height:1.45">${MS('info',18)}<span style="flex:1">${esc(a.fallbackNotice)}</span></div>` : ''}
+
+    ${a.needsReview ? `<div style="padding:10px 12px;margin-bottom:12px;font-size:12px;display:flex;align-items:flex-start;gap:8px;background:rgba(234,179,8,.12);border:1px solid rgba(234,179,8,.3);color:#854d0e;border-radius:12px;line-height:1.45">${MS('warning',16)}<div style="flex:1"><b>Perlu Diperiksa:</b><div style="margin-top:2px">${esc(a.reviewReasons?.join('. ') || 'Periksa kembali angka kalori atau makronutrisi sesuai label.')}</div></div></div>` : ''}
+
+    ${a.bpomCorrections && a.bpomCorrections.length ? `<div style="padding:9px 12px;margin-bottom:12px;font-size:12px;display:flex;align-items:flex-start;gap:6px;background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.2);color:var(--pr);border-radius:12px">${MS('info',16)}<span>Nilai 0g pada label yang memiliki % AKG telah disesuaikan berdasarkan standar BPOM.</span></div>` : ''}
+
+    <!-- Identitas Produk -->
+    <div style="padding:12px;margin-bottom:10px;background:var(--tk);border:1px solid var(--ln);border-radius:14px;box-sizing:border-box">
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px">
+        <label style="grid-column:1 / -1;font-size:12px;font-weight:600;display:block;min-width:0">Nama Produk<input class="inp" style="margin-top:4px;height:42px;background:var(--cd);width:100%;min-width:0;box-sizing:border-box" id="ailn-name" value="${esc(n.productName||'')}" placeholder="Nama produk kemasan"></label>
+        <label style="font-size:12px;font-weight:600;display:block;min-width:0">Merek<input class="inp" style="margin-top:4px;height:42px;background:var(--cd);width:100%;min-width:0;box-sizing:border-box" id="ailn-brand" value="${esc(n.brand||'')}" placeholder="Merek"></label>
+        <label style="font-size:12px;font-weight:600;display:block;min-width:0">Kategori<select class="inp" style="margin-top:4px;height:42px;background:var(--cd);width:100%;min-width:0;box-sizing:border-box" id="ailn-cat">${CATS.slice(1).map(c=>`<option ${(n.category||'Makanan Kemasan').includes(c)?'selected':''}>${c}</option>`).join('')}</select></label>
+      </div>
+    </div>
+
+    <!-- Takaran Saji (Sesuai Label) -->
+    <div style="padding:12px;margin-bottom:10px;background:var(--tk);border:1px solid var(--ln);border-radius:14px;box-sizing:border-box">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
+        <span style="font-weight:700;font-size:12.5px;display:inline-flex;align-items:center;gap:5px;min-width:0">${MS('scale',16,'color:var(--pr)')}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Takaran Saji</span></span>
+        <button type="button" data-a="aimtoggleautoscale" style="font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:9999px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;flex-shrink:0;white-space:nowrap;background:${autoScaleOn?'rgba(16,185,129,0.14)':'rgba(100,116,139,0.14)'};color:${autoScaleOn?'#059669':'var(--mu)'};border:1px solid ${autoScaleOn?'rgba(16,185,129,0.32)':'var(--ln)'}" title="Jika aktif, mengubah Total per Sajian otomatis menghitung ulang seluruh nutrisi & sajian per kemasan">${autoScaleOn?'🔗 Auto-Hitung':'🔓 Edit Bebas'}</button>
+      </div>
+      <div style="display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,0.95fr);gap:10px;margin-bottom:10px">
+        <div style="min-width:0">
+          <label style="font-size:12px;font-weight:600;display:block" for="ailn-sgram">Total per Sajian</label>
+          <div style="display:flex;align-items:center;margin-top:4px;height:42px;background:var(--cd);border:1px solid var(--ln);border-radius:12px;overflow:hidden;width:100%;box-sizing:border-box">
+            <input style="flex:1;min-width:0;width:0;font-weight:700;background:transparent;border:none;padding:0 10px;height:100%;font-size:16px;color:var(--tx);outline:none" type="text" inputmode="decimal" data-ce id="ailn-sgram" value="${esc(String(sSize))}" placeholder="20">
+            <div style="width:1px;height:20px;background:var(--ln);flex-shrink:0"></div>
+            <select style="width:66px;flex-shrink:0;height:100%;background:transparent;border:none;padding:0 4px;font-size:16px;font-weight:700;color:var(--tx);text-align:center;outline:none;cursor:pointer" id="ailn-sunit" aria-label="Satuan">${unitOpts.map(u=>`<option value="${esc(u)}" ${u===sUnit?'selected':''}>${esc(u)}</option>`).join('')}</select>
+          </div>
+        </div>
+        <label style="font-size:12px;font-weight:600;display:block;min-width:0">Satuan Saji
+          <input class="inp" style="margin-top:4px;height:42px;background:var(--cd);width:100%;min-width:0;box-sizing:border-box" id="ailn-sname" value="${esc(sName)}" placeholder="bungkus / kotak">
+        </label>
+      </div>
+      <div style="display:grid;grid-template-columns:minmax(0,0.82fr) minmax(0,1.38fr);gap:10px">
+        <label style="font-size:12px;font-weight:600;display:block;min-width:0">Sajian / Kemasan
+          <input class="inp" style="margin-top:4px;height:42px;background:var(--cd);width:100%;min-width:0;box-sizing:border-box" type="text" inputmode="decimal" data-ce id="ailn-spack" value="${esc(String(sPack))}" placeholder="1">
+        </label>
+        <label style="font-size:12px;font-weight:600;display:block;min-width:0">Barcode EAN / UPC
+          <input class="inp font-mono" style="margin-top:4px;height:42px;background:var(--cd);width:100%;min-width:0;box-sizing:border-box;font-size:16px;letter-spacing:-0.02em" id="ailn-bc" value="${esc(a.barcode||n.barcode||'')}" placeholder="Opsional">
+        </label>
+      </div>
+      <div style="font-size:11.5px;color:var(--mu);margin-top:9px;padding-top:8px;border-top:1px dashed var(--ln)" id="ailn-pkg-summary">
+        <span>Total isi kemasan: <b style="color:var(--tx)">${netTotal} ${esc(sUnit)}</b> (${sPack} × ${sSize} ${esc(sUnit)})</span>
+      </div>
+    </div>
+
+    <!-- Tabel Informasi Nutrisi (Simetris: 1 Hero Energi + 3 Makro Utama + 3 Nutrisi Pelengkap) -->
+    <div style="padding:12px;margin-bottom:10px;background:var(--tk);border:1px solid var(--ln);border-radius:14px;box-sizing:border-box">
+      <div style="font-weight:700;font-size:12.5px;margin-bottom:9px;color:var(--tx)" id="ailn-nutr-hdr">Informasi Nutrisi per 1 ${esc(sName)} (${esc(String(sSize))} ${esc(sUnit)})</div>
+
+      <!-- Hero Energi / Kalori -->
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;padding:10px 12px;background:linear-gradient(135deg,rgba(16,185,129,0.11),rgba(37,99,235,0.06));border:1.5px solid rgba(16,185,129,0.3);border-radius:12px;box-sizing:border-box">
+        <div style="min-width:0;flex:1">
+          <div style="font-weight:800;font-size:14px;color:var(--tx)">Energi Total</div>
+          <div style="font-size:11px;color:var(--mu);margin-top:1px" id="ailn-kcal-sub">per 1 ${esc(sName)} · ${esc(String(sSize))} ${esc(sUnit)}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+          <input class="aim-lbl-nutr" style="width:82px;text-align:right;font-weight:800;background:var(--cd);border:1px solid var(--ln);border-radius:10px;padding:6px 10px;font-size:18px;color:var(--pr);box-sizing:border-box" type="text" inputmode="decimal" data-ce id="ailn-cal" value="${ps.calories!=null?ps.calories:''}">
+          <span style="font-weight:700;font-size:12px;color:var(--mu)">kkal</span>
         </div>
       </div>
-      <button class="ib" data-a="aimx">${MS('close',20)}</button>
-    </div>
 
-    ${a.fallbackNotice ? `<div class="card p-2.5 mb-2.5 text-xs flex items-start gap-2" style="background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);color:#b45309;border-radius:10px">${MS('info',18)}<span class="flex-1">${esc(a.fallbackNotice)}</span></div>` : ''}
+      <!-- Baris 1: 3 Makronutrien Utama -->
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px">
+        ${nu('prot','Protein','g',ps.protein,'var(--P)')}
+        ${nu('carb','Karbohidrat','g',ps.carbs,'var(--C)')}
+        ${nu('fat','Lemak','g',ps.fat,'var(--F)')}
+      </div>
 
-    ${a.needsReview ? `<div class="card p-2.5 mb-2.5 text-xs flex items-start gap-2" style="background:rgba(234,179,8,.12);border:1px solid rgba(234,179,8,.3);color:#854d0e;border-radius:10px">${MS('warning',16)}<div><b>Perlu Diperiksa:</b><div class="mt-0.5">${esc(a.reviewReasons?.join('. ') || 'Periksa kembali angka kalori atau makronutrisi sesuai label.')}</div></div></div>` : ''}
-
-    ${a.bpomCorrections && a.bpomCorrections.length ? `<div class="card p-2 mb-2.5 text-xs flex items-start gap-1.5" style="background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.2);color:var(--pr);border-radius:10px">${MS('info',16)}<span>Nilai 0g pada label yang memiliki % AKG telah disesuaikan berdasarkan standar BPOM.</span></div>` : ''}
-
-    <div class="grid grid-cols-2 gap-2 mb-2.5">
-      <label class="text-xs font-semibold col-span-2">Nama Produk<input class="inp mt-1" id="ailn-name" value="${esc(n.productName||'')}"></label>
-      <label class="text-xs font-semibold">Merek<input class="inp mt-1" id="ailn-brand" value="${esc(n.brand||'')}"></label>
-      <label class="text-xs font-semibold">Kategori<select class="inp mt-1" id="ailn-cat">${CATS.slice(1).map(c=>`<option ${(n.category||'Makanan Kemasan').includes(c)?'selected':''}>${c}</option>`).join('')}</select></label>
-    </div>
-
-    <div class="card p-2.5 mb-2.5" style="background:var(--tk);border:1px solid var(--ln);border-radius:12px">
-      <div class="font-bold text-xs mb-2">Takaran Saji (Sesuai Label)</div>
-      <div class="grid grid-cols-2 gap-2">
-        <label class="text-xs font-semibold">Total per Sajian
-          <div class="flex gap-1.5 mt-1">
-            <input class="inp flex-1 min-w-0" type="text" inputmode="decimal" data-ce id="ailn-sgram" value="${esc(String(sSize))}" placeholder="mis. 30">
-            <select class="inp shrink-0" id="ailn-sunit" style="width:82px;padding-left:8px;padding-right:6px">${unitOpts.map(u=>`<option value="${esc(u)}" ${u===sUnit?'selected':''}>${esc(u)}</option>`).join('')}</select>
-          </div>
-        </label>
-        <label class="text-xs font-semibold">Nama Satuan Saji
-          <input class="inp mt-1" id="ailn-sname" value="${esc(sName)}" placeholder="bungkus / kotak / keping">
-        </label>
-        <label class="text-xs font-semibold">Sajian per Kemasan
-          <input class="inp mt-1" type="text" inputmode="decimal" data-ce id="ailn-spack" value="${esc(String(sPack))}" placeholder="1">
-        </label>
-        <label class="text-xs font-semibold">Barcode EAN / UPC
-          <input class="inp mt-1" id="ailn-bc" value="${esc(a.barcode||n.barcode||'')}" placeholder="Opsional">
-        </label>
+      <!-- Baris 2: 3 Nutrisi Pelengkap -->
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+        ${nu('fib','Serat','g',ps.fiber,'var(--FI)')}
+        ${nu('sug','Gula','g',ps.sugar,'#f59e0b')}
+        ${nu('sod','Natrium','mg',ps.sodium,'#64748b')}
       </div>
     </div>
 
-    <div class="font-bold text-xs mb-1.5" id="ailn-nutr-hdr">Informasi Nutrisi per 1 ${esc(sName)} (${esc(String(sSize))} ${esc(sUnit)}):</div>
-    <div class="grid grid-cols-4 gap-1.5 mb-3">
-      ${nu('cal','Kalori','kkal',ps.calories)}
-      ${nu('prot','Protein','g',ps.protein)}
-      ${nu('carb','Karbo','g',ps.carbs)}
-      ${nu('fat','Lemak','g',ps.fat)}
-      ${nu('fib','Serat','g',ps.fiber)}
-      ${nu('sug','Gula','g',ps.sugar)}
-      ${nu('sod','Natrium','mg',ps.sodium)}
-    </div>
-
-    <div class="card p-2.5 mb-3 flex items-center gap-3" style="background:var(--tk);border:1px dashed var(--ln);border-radius:12px">
+    <!-- Foto Produk Manual -->
+    <div style="padding:10px 12px;margin-bottom:12px;display:flex;align-items:center;gap:10px;background:var(--tk);border:1px dashed var(--ln);border-radius:14px;box-sizing:border-box">
       ${a.manualPhoto
-        ? `<img src="${a.manualPhoto}" alt="Foto Produk" style="width:48px;height:48px;border-radius:10px;object-fit:cover;flex-shrink:0">`
-        : `<div class="ic shrink-0" style="width:48px;height:48px;border-radius:10px">${MS('add_photo_alternate',24)}</div>`}
-      <div class="flex-1 min-w-0">
-        <div class="text-xs font-bold">Foto Produk (Opsional · Input Manual)</div>
-        <div class="mu text-[11px] leading-snug">${a.manualPhoto ? 'Foto produk manual siap disimpan.' : 'Foto label gizi tidak dijadikan foto makanan. Unggah manual di sini atau nanti di Food Database.'}</div>
+        ? `<img src="${a.manualPhoto}" alt="Foto Produk" style="width:42px;height:42px;border-radius:10px;object-fit:cover;flex-shrink:0">`
+        : `<div class="ic" style="width:42px;height:42px;border-radius:10px;flex-shrink:0">${MS('add_photo_alternate',20)}</div>`}
+      <div style="flex:1;min-width:0">
+        <div style="font-size:12px;font-weight:700;line-height:1.25">Foto Produk (Opsional)</div>
+        <div style="font-size:11px;color:var(--mu);line-height:1.3;margin-top:2px">${a.manualPhoto ? 'Foto produk manual siap disimpan.' : 'Input manual di sini atau nanti di Food Database.'}</div>
       </div>
-      <div class="flex items-center gap-1.5 shrink-0">
-        <label class="gh cursor-pointer text-xs py-1.5 px-2.5">${a.manualPhoto ? 'Ganti' : 'Pilih'}<input type="file" accept="image/*" id="aim-label-photo" style="display:none"></label>
+      <div style="display:flex;align-items:center;gap:4px;flex-shrink:0">
+        <label class="gh cursor-pointer" style="font-size:12px;font-weight:600;padding:6px 12px;white-space:nowrap">${a.manualPhoto ? 'Ganti' : 'Pilih'}<input type="file" accept="image/*" id="aim-label-photo" style="display:none"></label>
         ${a.manualPhoto ? `<button type="button" class="ib dl" data-a="aimclrphoto" aria-label="Hapus foto">${MS('close',16)}</button>` : ''}
       </div>
     </div>
 
-    ${a.err?`<div class="card p-3 mb-3 text-sm" style="background:rgba(186,26,26,.08);color:var(--P)">${esc(a.err)}</div>`:''}
+    ${a.err?`<div style="padding:10px 12px;margin-bottom:12px;font-size:12px;font-weight:500;background:rgba(186,26,26,.09);border:1px solid rgba(186,26,26,.25);color:var(--P);border-radius:12px">${esc(a.err)}</div>`:''}
 
-    <div class="flex gap-2">
-      <button class="gh flex-1 justify-center" data-a="aimretake">Foto Ulang</button>
-      <button class="btn flex-1 justify-center" data-a="aimsavelabel" style="background:linear-gradient(135deg,#7c3aed,#2563eb);color:#fff">${MS('save',18)} <b>Simpan Master Data</b></button>
+    <div style="display:flex;gap:10px">
+      <button class="gh" style="flex:0.95;justify-content:center;font-weight:600;height:46px;border-radius:12px;white-space:nowrap" data-a="aimretake">Foto Ulang</button>
+      <button class="btn" style="flex:1.35;justify-content:center;font-weight:700;height:46px;border-radius:12px;white-space:nowrap;background:linear-gradient(135deg,#7c3aed,#2563eb);color:#fff" data-a="aimsavelabel">${MS('save',18)} Simpan Data</button>
     </div></div></div>`;
   }
   return '';
@@ -4070,8 +4105,34 @@ async function runAimAnalysis(){
       // mode === 'label'
       const norm=data.normalized;
       const meta=norm?.validation_meta||{};
+      const dn=data.nutrition||{};
+      const baseSz=Number(dn.servingSize||dn.servingGram)>0?Number(dn.servingSize||dn.servingGram):100;
+      const basePk=Number(dn.servingsPerPackage)>0?Number(dn.servingsPerPackage):1;
+      const basePs=dn.perServing||{
+        calories:Math.round(((Number(dn.calories)||0)*baseSz/100)*100)/100,
+        protein:Math.round(((Number(dn.protein)||0)*baseSz/100)*100)/100,
+        carbs:Math.round(((Number(dn.carbs)||0)*baseSz/100)*100)/100,
+        fat:Math.round(((Number(dn.fat)||0)*baseSz/100)*100)/100,
+        fiber:Math.round(((Number(dn.fiber)||0)*baseSz/100)*100)/100,
+        sugar:Math.round(((Number(dn.sugar)||0)*baseSz/100)*100)/100,
+        sodium:Math.round(((Number(dn.sodium)||0)*baseSz/100)*100)/100,
+      };
+      const netW=Number(dn.netWeight)>0?Number(dn.netWeight):Math.round(baseSz*basePk*100)/100;
       AIM.step='label_result';
-      AIM.nutrition=data.nutrition||{};
+      AIM.nutrition=dn;
+      AIM.labelAutoScale=true;
+      AIM.labelBase={
+        size:baseSz,
+        pack:basePk,
+        netWeight:netW,
+        cal:Number(basePs.calories)||0,
+        prot:Number(basePs.protein)||0,
+        carb:Number(basePs.carbs)||0,
+        fat:Number(basePs.fat)||0,
+        fib:Number(basePs.fiber)||0,
+        sug:Number(basePs.sugar)||0,
+        sod:Number(basePs.sodium)||0,
+      };
       AIM.manualPhoto=null; // Foto makanan tidak otomatis mengambil foto label gizi
       AIM.needsReview=Boolean(meta.needs_review);
       AIM.reviewReasons=meta.review_reasons||[];
@@ -4214,12 +4275,78 @@ function syncAimLabelDraft(){
 }
 
 function updateAimLabelHeader(){
-  const hdr=document.getElementById('ailn-nutr-hdr');
-  if(!hdr)return;
   const sz=(document.getElementById('ailn-sgram')||{}).value||'100';
   const su=(document.getElementById('ailn-sunit')||{}).value||'g';
   const sn=((document.getElementById('ailn-sname')||{}).value||'sajian').trim()||'sajian';
-  hdr.textContent=`Informasi Nutrisi per 1 ${sn} (${sz} ${su}):`;
+  const sp=(document.getElementById('ailn-spack')||{}).value||'1';
+  const hdr=document.getElementById('ailn-nutr-hdr');
+  if(hdr) hdr.textContent=`Informasi Nutrisi per 1 ${sn} (${sz} ${su})`;
+  const sub=document.getElementById('ailn-kcal-sub');
+  if(sub) sub.textContent=`per 1 ${sn} · ${sz} ${su}`;
+  const pkg=document.getElementById('ailn-pkg-summary');
+  if(pkg){
+    const szN=num(sz), spN=num(sp);
+    if(szN>0 && spN>0){
+      const tot=Math.round(szN*spN*100)/100;
+      pkg.innerHTML=`<span>Total isi kemasan: <b style="color:var(--tx)">${tot} ${esc(su)}</b> (${spN} × ${szN} ${esc(su)})</span>`;
+    }
+  }
+}
+
+function reanchorAimLabelBase(){
+  if(!AIM) return;
+  const gN=id=>{const el=document.getElementById(id);if(!el||String(el.value||'').trim()==='')return 0;const v=num(el.value);return Number.isFinite(v)&&v>=0?v:0};
+  const sz=gN('ailn-sgram');
+  const pk=gN('ailn-spack')||1;
+  if(!(sz>0)) return;
+  AIM.labelBase={
+    size:sz,
+    pack:pk,
+    netWeight:Math.round(sz*pk*100)/100,
+    cal:gN('ailn-cal'),
+    prot:gN('ailn-prot'),
+    carb:gN('ailn-carb'),
+    fat:gN('ailn-fat'),
+    fib:gN('ailn-fib'),
+    sug:gN('ailn-sug'),
+    sod:gN('ailn-sod'),
+  };
+}
+
+function onAimLabelSizeInput(){
+  const szEl=document.getElementById('ailn-sgram');
+  const newSize=szEl?num(szEl.value):NaN;
+  if(AIM && AIM.labelAutoScale!==false && AIM.labelBase && AIM.labelBase.size>0 && Number.isFinite(newSize) && newSize>0){
+    const b=AIM.labelBase;
+    const ratio=newSize/b.size;
+    const fmt=v=>String(Math.round(v*100)/100);
+    const setVal=(id,val)=>{const el=document.getElementById(id);if(el) el.value=fmt(val)};
+    setVal('ailn-cal', b.cal*ratio);
+    setVal('ailn-prot', b.prot*ratio);
+    setVal('ailn-carb', b.carb*ratio);
+    setVal('ailn-fat', b.fat*ratio);
+    setVal('ailn-fib', b.fib*ratio);
+    setVal('ailn-sug', b.sug*ratio);
+    setVal('ailn-sod', b.sod*ratio);
+    if(b.netWeight>0){
+      const spEl=document.getElementById('ailn-spack');
+      if(spEl) spEl.value=fmt(b.netWeight/newSize);
+    }
+    syncAimLabelDraft();
+  }
+  updateAimLabelHeader();
+}
+
+function onAimLabelPackInput(){
+  const szEl=document.getElementById('ailn-sgram');
+  const spEl=document.getElementById('ailn-spack');
+  const curSize=szEl?num(szEl.value):NaN;
+  const newPack=spEl?num(spEl.value):NaN;
+  if(AIM && AIM.labelBase && Number.isFinite(curSize) && curSize>0 && Number.isFinite(newPack) && newPack>0){
+    AIM.labelBase.netWeight=Math.round(curSize*newPack*100)/100;
+    AIM.labelBase.pack=newPack;
+  }
+  updateAimLabelHeader();
 }
 
 function saveAimLabel(){
@@ -4927,6 +5054,7 @@ else if(a=='aimquickfallback'){if(AIM&&AIM.mode==='food'){AIM.err='';AIM.isFallb
 else if(a=='aimsave'){saveAimFoodJournal();return}
 else if(a=='aimsavelabel'){saveAimLabel();return}
 else if(a=='aimclrphoto'){if(AIM){syncAimLabelDraft();AIM.manualPhoto=null;render()}return}
+else if(a=='aimtoggleautoscale'){if(AIM){syncAimLabelDraft();AIM.labelAutoScale=(AIM.labelAutoScale===false?true:false);if(AIM.labelAutoScale)reanchorAimLabelBase();render()}return}
 else if(a=='aimdelitem'){if(AIM&&AIM.items){AIM.items.splice(Number(b.dataset.idx),1);render()}return}
 else if(a=='aimtoggleseg'){if(AIM){AIM.showBoxes=(AIM.showBoxes===false?true:false);render()}return}
 else if(a=='aimtoggletags'){if(AIM){AIM.showTags=(AIM.showTags===false?true:false);render()}return}
@@ -4987,7 +5115,10 @@ if(t.id=='ailn-sunit'){updateAimLabelHeader();return}
 if(t.id=='aim-label-photo'&&t.files[0]){const f=t.files[0];if(!f.type.startsWith('image/')||f.size>20e6){tst('Pilih file gambar valid (maksimal 20 MB)');return}rdImg(f,u=>{if(AIM){syncAimLabelDraft();AIM.manualPhoto=u;render();tst('Foto produk ditambahkan')}});return}
 if(t.type!='file'||!t.files[0])return;const f=t.files[0];if(!f.type.startsWith('image/')||f.size>20e6){tst('Pilih file gambar valid (maksimal 20 MB)');return}rdImg(f,u=>{if(t.id=='nmimg'){NM.img=u;render()}else if(t.id=='rcimg'){B.img=u;render()}else if(t.dataset.fid){const fid=t.dataset.fid;S.fimg[fid]=u;idbSetImage(fid,u);save();render();tst('Gambar disimpan')}})});
 document.addEventListener('input',e=>{const t=e.target,i=t.dataset.i;let f;
-if(t.id=='ailn-sgram'||t.id=='ailn-sname'){updateAimLabelHeader();return}
+if(t.id=='ailn-sgram'){onAimLabelSizeInput();return}
+if(t.id=='ailn-spack'){onAimLabelPackInput();return}
+if(t.id=='ailn-sname'){updateAimLabelHeader();return}
+if(t.classList&&t.classList.contains('aim-lbl-nutr')){reanchorAimLabelBase();syncAimLabelDraft();return}
 if(t.classList&&t.classList.contains('aim-gram-inp')){
   const idx=Number(t.dataset.idx);
   if(AIM&&AIM.items&&AIM.items[idx]){

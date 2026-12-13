@@ -3680,10 +3680,10 @@ function vAim(){
 
     <!-- Identitas Produk -->
     <div style="padding:12px;margin-bottom:10px;background:var(--tk);border:1px solid var(--ln);border-radius:14px;box-sizing:border-box">
-      <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px">
+      <div style="display:grid;grid-template-columns:minmax(0,0.85fr) minmax(0,1.15fr);gap:10px">
         <label style="grid-column:1 / -1;font-size:12px;font-weight:600;display:block;min-width:0">Nama Produk<input class="inp" style="margin-top:4px;height:42px;background:var(--cd);width:100%;min-width:0;box-sizing:border-box" id="ailn-name" value="${esc(n.productName||'')}" placeholder="Nama produk kemasan"></label>
         <label style="font-size:12px;font-weight:600;display:block;min-width:0">Merek<input class="inp" style="margin-top:4px;height:42px;background:var(--cd);width:100%;min-width:0;box-sizing:border-box" id="ailn-brand" value="${esc(n.brand||'')}" placeholder="Merek"></label>
-        <label style="font-size:12px;font-weight:600;display:block;min-width:0">Kategori<select class="inp" style="margin-top:4px;height:42px;background:var(--cd);width:100%;min-width:0;box-sizing:border-box" id="ailn-cat">${CATS.slice(1).map(c=>`<option ${(n.category||'Makanan Kemasan').includes(c)?'selected':''}>${c}</option>`).join('')}</select></label>
+        <label style="font-size:12px;font-weight:600;display:block;min-width:0">Kategori<select class="inp" style="margin-top:4px;height:42px;background:var(--cd);width:100%;min-width:0;box-sizing:border-box;padding-left:10px;padding-right:24px" id="ailn-cat">${CATS.slice(1).map(c=>`<option ${(n.category||'Makanan Kemasan').includes(c)?'selected':''}>${c}</option>`).join('')}</select></label>
       </div>
     </div>
 

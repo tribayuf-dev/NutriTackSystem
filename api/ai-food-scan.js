@@ -218,18 +218,68 @@ KEMBALIKAN OUTPUT HANYA DALAM FORMAT RAW JSON VALID SESUAI SKEMA BERIKUT:
  */
 // Dynamic Vision Model Discovery with Caching (1 Hour TTL, scoped per API key)
 const _geminiVisionCache = new Map();
+const _geminiModelCooldown = new Map(); // modelId -> timestamp ms (90s cooldown setelah 503/429)
 let _groqVisionCache = { models: [], timestamp: 0 };
 const VISION_CACHE_TTL_MS = 60 * 60 * 1000;
+const GEMINI_503_COOLDOWN_MS = 90 * 1000;
 
 const FALLBACK_GEMINI_TARGETS = [
   { ver: 'v1beta', model: 'gemini-3.8-flash' },
   { ver: 'v1beta', model: 'gemini-3.5-flash-lite' },
-  { ver: 'v1beta', model: 'gemini-3.1-flash-lite' },
-  { ver: 'v1beta', model: 'gemini-3-flash-preview' },
-  { ver: 'v1beta', model: 'gemini-flash-latest' },
-  { ver: 'v1beta', model: 'gemini-2.5-flash-lite' },
   { ver: 'v1beta', model: 'gemini-2.5-flash' },
+  { ver: 'v1beta', model: 'gemini-2.5-flash-lite' },
+  { ver: 'v1beta', model: 'gemini-3.1-flash-lite' },
+  { ver: 'v1beta', model: 'gemini-flash-latest' },
+  { ver: 'v1beta', model: 'gemini-flash-lite-latest' },
+  { ver: 'v1beta', model: 'gemini-3-flash-preview' },
 ];
+
+function getGeminiPoolBucket(modelId) {
+  const low = String(modelId || '').toLowerCase();
+  if (low.startsWith('gemini-2.5-flash-lite')) return 'lite_25';
+  if (low.startsWith('gemini-2.5-flash')) return 'flash_25';
+  if (low.startsWith('gemini-3') && low.includes('lite')) return 'lite_3x';
+  if (low.startsWith('gemini-3') && low.includes('flash')) return 'flash_3x';
+  if (low === 'gemini-flash-latest' || low === 'gemini-flash-lite-latest') return 'alias';
+  if (low.startsWith('gemini-4')) return 'gen4';
+  if (low.includes('pro')) return 'pro';
+  return 'other';
+}
+
+/**
+ * Diversifikasi urutan target antar-cluster server Google agar saat 1 cluster
+ * (mis. Gemini 3.x Flash) mengalami lonjakan trafik HTTP 503, percobaan berikutnya
+ * langsung melompat ke cluster terpisah (3.x Flash-Lite -> 2.5 Flash -> 2.5 Flash-Lite -> alias -> Pro)
+ * alih-alih menghabiskan kuota retry pada model kembar di cluster yang sama.
+ */
+function diversifyGeminiTargets(targets, pinFirstModel = '') {
+  const bucketOrder = ['flash_3x', 'lite_3x', 'flash_25', 'lite_25', 'alias', 'gen4', 'pro', 'other'];
+  const pinned = [];
+  const buckets = new Map(bucketOrder.map(b => [b, []]));
+
+  for (const t of targets) {
+    if (pinFirstModel && t.model === pinFirstModel && pinned.length === 0) {
+      pinned.push(t);
+      continue;
+    }
+    const b = getGeminiPoolBucket(t.model);
+    buckets.get(b).push(t);
+  }
+
+  const interleaved = [...pinned];
+  let added = true;
+  while (added) {
+    added = false;
+    for (const b of bucketOrder) {
+      const list = buckets.get(b);
+      if (list && list.length > 0) {
+        interleaved.push(list.shift());
+        added = true;
+      }
+    }
+  }
+  return interleaved;
+}
 
 function getGeminiKeyFingerprint(apiKey) {
   const k = String(apiKey || '').trim();
@@ -331,11 +381,13 @@ async function getAvailableGeminiVisionTargets(apiKey) {
     }
   };
 
+  let pinnedEnvModel = '';
   // 1. Prioritas tertinggi: custom env var (jika valid dan bukan model mati 1.5 / 2.0)
   if (process.env.GEMINI_VISION_MODEL) {
     const envModel = process.env.GEMINI_VISION_MODEL.trim();
     if (!isLegacyOrNonVisionGeminiModel(envModel)) {
-      addTarget(envModel, 'v1beta');
+      pinnedEnvModel = envModel.replace(/^models\//, '');
+      addTarget(pinnedEnvModel, 'v1beta');
     } else {
       console.warn(`[AI Food Scan] Mengabaikan GEMINI_VISION_MODEL usang/non-vision: ${envModel}`);
     }
@@ -369,24 +421,40 @@ async function getAvailableGeminiVisionTargets(apiKey) {
     console.warn('[AI Food Scan] Gemini vision auto-discovery notice:', err.message);
   }
 
-  // 3. Fallback model aktif resmi (hanya sebagai cadangan jika discovery gagal/kosong)
+  // 3. Fallback model aktif resmi (sebagai pelengkap jika sebagian tier belum muncul)
   for (const fb of FALLBACK_GEMINI_TARGETS) {
     addTarget(fb.model, fb.ver);
   }
+
+  const diversifiedTargets = diversifyGeminiTargets(targets, pinnedEnvModel);
 
   if (_geminiVisionCache.size >= 20) {
     const firstKey = _geminiVisionCache.keys().next().value;
     if (firstKey) _geminiVisionCache.delete(firstKey);
   }
-  _geminiVisionCache.set(keyFp, { targets, timestamp: now });
-  return targets;
+  _geminiVisionCache.set(keyFp, { targets: diversifiedTargets, timestamp: now });
+  return diversifiedTargets;
 }
 
 async function callGeminiVision(apiKey, systemInstruction, cleanBase64, cleanMimeType, extraPromptText = '') {
   const attemptedErrors = [];
-  const geminiTargets = await getAvailableGeminiVisionTargets(apiKey);
+  const rawTargets = await getAvailableGeminiVisionTargets(apiKey);
   const overallStart = Date.now();
-  const OVERALL_GEMINI_BUDGET_MS = 35000;
+  const OVERALL_GEMINI_BUDGET_MS = 38000;
+
+  // Prioritaskan model yang sedang sehat; taruh model yang baru saja terkena 503/429 (cooldown 90s) di akhir antrean
+  const healthyTargets = [];
+  const cooledTargets = [];
+  for (const t of rawTargets) {
+    const until = _geminiModelCooldown.get(t.model) || 0;
+    if (until > overallStart) {
+      cooledTargets.push(t);
+    } else {
+      if (until) _geminiModelCooldown.delete(t.model);
+      healthyTargets.push(t);
+    }
+  }
+  const geminiTargets = [...healthyTargets, ...cooledTargets];
 
   const userPromptText = extraPromptText
     ? extraPromptText
@@ -403,8 +471,8 @@ async function callGeminiVision(apiKey, systemInstruction, cleanBase64, cleanMim
   ];
 
   const executeSingleRequest = async (target, includeThinkingConfig) => {
-    const remainingBudget = Math.max(5000, OVERALL_GEMINI_BUDGET_MS - (Date.now() - overallStart));
-    const perReqTimeout = Math.min(20000, remainingBudget);
+    const remainingBudget = Math.max(4000, OVERALL_GEMINI_BUDGET_MS - (Date.now() - overallStart));
+    const perReqTimeout = Math.min(14000, remainingBudget);
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), perReqTimeout);
 
@@ -457,12 +525,12 @@ async function callGeminiVision(apiKey, systemInstruction, cleanBase64, cleanMim
     }
   };
 
-  for (const target of geminiTargets) {
-    if (Date.now() - overallStart >= OVERALL_GEMINI_BUDGET_MS) {
-      attemptedErrors.push('budget waktu Gemini terlampaui (35s)');
-      break;
-    }
+  let hitAuthFailure = false;
+  let rateLimitHits = 0;
+  let transient503Hits = 0;
+  const maxAttempts = 8;
 
+  const tryTarget = async (target) => {
     try {
       let { resp, usedThinkingConfig } = await executeSingleRequest(target, true);
 
@@ -475,7 +543,6 @@ async function callGeminiVision(apiKey, systemInstruction, cleanBase64, cleanMim
           const retry = await executeSingleRequest(target, false);
           resp = retry.resp;
         } else {
-          // Rekonstruksi response text untuk ditangani di blok error di bawah
           resp = { ok: false, status: 400, text: async () => firstErrText };
         }
       }
@@ -484,47 +551,86 @@ async function callGeminiVision(apiKey, systemInstruction, cleanBase64, cleanMim
         const data = await resp.json();
         const { text, finishReason } = extractGeminiCandidateText(data);
         if (text) {
+          _geminiModelCooldown.delete(target.model);
           return { text, model: target.model };
         }
         attemptedErrors.push(`${target.model} [${finishReason}]`);
-      } else {
-        const errText = await resp.text();
-        let detail = '';
-        try {
-          const errObj = JSON.parse(errText);
-          if (errObj?.error?.message) {
-            detail = `: ${errObj.error.message.slice(0, 120)}`;
-          }
-        } catch (_) {
-          if (errText) detail = `: ${errText.slice(0, 120)}`;
-        }
-        attemptedErrors.push(`${target.model} [${resp.status}${detail}]`);
-        console.warn(`[Gemini] Model ${target.model} (${target.ver}) HTTP ${resp.status}: ${errText.slice(0, 160)}`);
-
-        // Fail-fast jika API Key tidak valid atau diblokir (401 / 403 / API_KEY_INVALID)
-        const lowErrText = errText.toLowerCase();
-        if (resp.status === 401 || resp.status === 403 ||
-            lowErrText.includes('api_key_invalid') || lowErrText.includes('api key not valid')) {
-          break;
-        }
-        // Jika 429 beruntun pada 2 model berbeda, hentikan agar cascade cadangan langsung berjalan
-        if (resp.status === 429 && attemptedErrors.filter(e => e.includes('[429')).length >= 2) {
-          break;
-        }
+        return null;
       }
+
+      const errText = await resp.text();
+      let detail = '';
+      try {
+        const errObj = JSON.parse(errText);
+        if (errObj?.error?.message) {
+          detail = `: ${errObj.error.message.slice(0, 120)}`;
+        }
+      } catch (_) {
+        if (errText) detail = `: ${errText.slice(0, 120)}`;
+      }
+      attemptedErrors.push(`${target.model} [${resp.status}${detail}]`);
+      console.warn(`[Gemini] Model ${target.model} (${target.ver}) HTTP ${resp.status}: ${errText.slice(0, 160)}`);
+
+      // Fail-fast jika API Key tidak valid atau diblokir (401 / 403 / API_KEY_INVALID)
+      const lowErrText = errText.toLowerCase();
+      if (resp.status === 401 || resp.status === 403 ||
+          lowErrText.includes('api_key_invalid') || lowErrText.includes('api key not valid')) {
+        hitAuthFailure = true;
+        return null;
+      }
+
+      // Cooldown 90 detik untuk model yang padat (503/500/504) atau kena rate limit (429)
+      if (resp.status === 503 || resp.status === 500 || resp.status === 504) {
+        transient503Hits++;
+        _geminiModelCooldown.set(target.model, Date.now() + GEMINI_503_COOLDOWN_MS);
+      } else if (resp.status === 429) {
+        rateLimitHits++;
+        _geminiModelCooldown.set(target.model, Date.now() + GEMINI_503_COOLDOWN_MS);
+      }
+      return null;
     } catch (err) {
-      const msg = err.name === 'AbortError' ? 'timeout 20s' : err.message;
+      const isAbort = err.name === 'AbortError';
+      const msg = isAbort ? 'timeout 14s' : err.message;
       attemptedErrors.push(`${target.model} [${msg}]`);
+      if (isAbort) {
+        transient503Hits++;
+        _geminiModelCooldown.set(target.model, Date.now() + GEMINI_503_COOLDOWN_MS);
+      }
+      return null;
+    }
+  };
+
+  for (const target of geminiTargets) {
+    if (attemptedErrors.length >= maxAttempts) break;
+    if (Date.now() - overallStart >= OVERALL_GEMINI_BUDGET_MS) {
+      attemptedErrors.push('budget waktu Gemini terlampaui (38s)');
+      break;
     }
 
-    // Error 404 (model tidak tersedia) tidak dihitung fatal; batasi total percobaan maksimal 8
-    const fatalErrors = attemptedErrors.filter(e => !e.includes('[404'));
-    if (fatalErrors.length >= 3 || attemptedErrors.length >= 8) {
-      break;
+    const result = await tryTarget(target);
+    if (result) return result;
+    if (hitAuthFailure) break;
+    // Jika 429 beruntun pada 3 model berbeda, hentikan agar cascade cadangan langsung berjalan
+    if (rateLimitHits >= 3) break;
+  }
+
+  // Jika semua kegagalan adalah lonjakan trafik sementara (503/timeout) dan sisa waktu cukup,
+  // tunggu jeda singkat 1.2 detik lalu ulangi 1x pada cluster paling stabil (2.5-flash-lite / 2.5-flash / 3.5-flash-lite)
+  const remainingAfterLoop = OVERALL_GEMINI_BUDGET_MS - (Date.now() - overallStart);
+  if (!hitAuthFailure && rateLimitHits < 3 && transient503Hits > 0 && remainingAfterLoop >= 9000) {
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    const retryCandidate =
+      geminiTargets.find(t => t.model === 'gemini-2.5-flash-lite') ||
+      geminiTargets.find(t => t.model === 'gemini-2.5-flash') ||
+      geminiTargets.find(t => t.model === 'gemini-3.5-flash-lite') ||
+      geminiTargets[0];
+    if (retryCandidate) {
+      const retryResult = await tryTarget(retryCandidate);
+      if (retryResult) return retryResult;
     }
   }
 
-  throw new Error(`Model Gemini gagal: ${attemptedErrors.slice(0, 4).join(' | ')}`);
+  throw new Error(`Model Gemini gagal: ${attemptedErrors.slice(0, 5).join(' | ')}`);
 }
 
 /**
@@ -1207,6 +1313,12 @@ async function callVisionCascade({
     // aktifkan Fallback Katalog Gizi Klinis Kemenkes RI agar pemindaian makanan TIDAK pernah gagal total (Zero Downtime).
     console.warn(`[AI-Food-Scan] Provider ${req} dan seluruh cadangan gagal (${errSummary}). Mengaktifkan Fallback Katalog Gizi Klinis.`);
     const fallbackData = (mode === 'label') ? getLabelOcrFallback() : getIndonesianStaplePlateFallback();
+    const isHighDemand = errSummary.includes('503') || errSummary.toLowerCase().includes('high demand');
+    const noticeMsg = mode === 'label'
+      ? (isHighDemand
+          ? `Server AI ${getProviderDisplayName(req)} sedang mengalami lonjakan trafik sementara (HTTP 503) di semua jalur model. Silakan ketuk "Foto Ulang" beberapa detik lagi, atau langsung ubah nilai gizi di bawah sesuai label kemasan.`
+          : `Layanan AI ${getProviderDisplayName(req)} sedang mengalami gangguan sementara (${errors[0] || 'gangguan jaringan'}). Silakan ketuk "Foto Ulang" atau sesuaikan angka nutrisi di bawah secara manual.`)
+      : `Layanan AI ${getProviderDisplayName(req)} sedang mengalami gangguan di server cloud (${errors[0] || 'gangguan sementara'}). Estimasi porsi awal disiapkan otomatis dari acuan gizi Kemenkes RI agar pencatatan makanan Anda tetap dapat dilanjutkan. Silakan konfirmasi atau sesuaikan gramasi jika perlu.`;
     return {
       text: JSON.stringify(fallbackData),
       provider_used: `${getProviderDisplayName(req)} [Dialihkan ke Standar Kemenkes]`,
@@ -1216,7 +1328,7 @@ async function callVisionCascade({
       fallback_occurred: true,
       fallback_errors: errors,
       is_clinical_fallback: true,
-      fallback_notice: `Layanan AI ${getProviderDisplayName(req)} sedang mengalami gangguan di server cloud (${errors[0] || 'gangguan sementara'}). Estimasi porsi awal disiapkan otomatis dari acuan gizi Kemenkes RI agar pencatatan makanan Anda tetap dapat dilanjutkan. Silakan konfirmasi atau sesuaikan gramasi jika perlu.`
+      fallback_notice: noticeMsg
     };
   }
 

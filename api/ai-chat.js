@@ -99,7 +99,9 @@ PANDUAN MENJAWAB:
 // ─── Dynamic Model Discovery with In-Memory Caching (Zero-Maintenance) ─────────
 let _groqModelCache = { models: [], timestamp: 0 };
 const _geminiModelCache = new Map();
+const _geminiChatCooldown = new Map();
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 jam caching agar super cepat
+const GEMINI_CHAT_COOLDOWN_MS = 90 * 1000;
 
 async function getAvailableGroqModels(apiKey) {
   const now = Date.now();
@@ -162,12 +164,54 @@ async function getAvailableGroqModels(apiKey) {
 const FALLBACK_GEMINI_CHAT_TARGETS = [
   { ver: 'v1beta', model: 'gemini-3.8-flash' },
   { ver: 'v1beta', model: 'gemini-3.5-flash-lite' },
-  { ver: 'v1beta', model: 'gemini-3.1-flash-lite' },
-  { ver: 'v1beta', model: 'gemini-3-flash-preview' },
-  { ver: 'v1beta', model: 'gemini-flash-latest' },
-  { ver: 'v1beta', model: 'gemini-2.5-flash-lite' },
   { ver: 'v1beta', model: 'gemini-2.5-flash' },
+  { ver: 'v1beta', model: 'gemini-2.5-flash-lite' },
+  { ver: 'v1beta', model: 'gemini-3.1-flash-lite' },
+  { ver: 'v1beta', model: 'gemini-flash-latest' },
+  { ver: 'v1beta', model: 'gemini-flash-lite-latest' },
+  { ver: 'v1beta', model: 'gemini-3-flash-preview' },
 ];
+
+function getGeminiChatPoolBucket(modelId) {
+  const low = String(modelId || '').toLowerCase();
+  if (low.startsWith('gemini-2.5-flash-lite')) return 'lite_25';
+  if (low.startsWith('gemini-2.5-flash')) return 'flash_25';
+  if (low.startsWith('gemini-3') && low.includes('lite')) return 'lite_3x';
+  if (low.startsWith('gemini-3') && low.includes('flash')) return 'flash_3x';
+  if (low === 'gemini-flash-latest' || low === 'gemini-flash-lite-latest') return 'alias';
+  if (low.startsWith('gemini-4')) return 'gen4';
+  if (low.includes('pro')) return 'pro';
+  return 'other';
+}
+
+function diversifyGeminiChatTargets(targets, pinFirstModel = '') {
+  const bucketOrder = ['flash_3x', 'lite_3x', 'flash_25', 'lite_25', 'alias', 'gen4', 'pro', 'other'];
+  const pinned = [];
+  const buckets = new Map(bucketOrder.map(b => [b, []]));
+
+  for (const t of targets) {
+    if (pinFirstModel && t.model === pinFirstModel && pinned.length === 0) {
+      pinned.push(t);
+      continue;
+    }
+    const b = getGeminiChatPoolBucket(t.model);
+    buckets.get(b).push(t);
+  }
+
+  const interleaved = [...pinned];
+  let added = true;
+  while (added) {
+    added = false;
+    for (const b of bucketOrder) {
+      const list = buckets.get(b);
+      if (list && list.length > 0) {
+        interleaved.push(list.shift());
+        added = true;
+      }
+    }
+  }
+  return interleaved;
+}
 
 function getGeminiChatKeyFingerprint(apiKey) {
   const k = String(apiKey || '').trim();
@@ -258,10 +302,12 @@ async function getAvailableGeminiTargets(apiKey) {
     }
   };
 
+  let pinnedEnvModel = '';
   if (process.env.GEMINI_CHAT_MODEL) {
     const envModel = process.env.GEMINI_CHAT_MODEL.trim();
     if (!isLegacyOrNonChatGeminiModel(envModel)) {
-      addTarget(envModel, 'v1beta');
+      pinnedEnvModel = envModel.replace(/^models\//, '');
+      addTarget(pinnedEnvModel, 'v1beta');
     } else {
       console.warn(`[NutriBot] Mengabaikan GEMINI_CHAT_MODEL usang/non-chat: ${envModel}`);
     }
@@ -297,12 +343,14 @@ async function getAvailableGeminiTargets(apiKey) {
     addTarget(fb.model, fb.ver);
   }
 
+  const diversifiedTargets = diversifyGeminiChatTargets(targets, pinnedEnvModel);
+
   if (_geminiModelCache.size >= 20) {
     const firstKey = _geminiModelCache.keys().next().value;
     if (firstKey) _geminiModelCache.delete(firstKey);
   }
-  _geminiModelCache.set(keyFp, { models: targets, timestamp: now });
-  return targets;
+  _geminiModelCache.set(keyFp, { models: diversifiedTargets, timestamp: now });
+  return diversifiedTargets;
 }
 
 // ─── Provider Callers ────────────────────────────────────────────────────────
@@ -384,7 +432,19 @@ async function callGroqChat(apiKey, systemInstruction, messages, timeoutMs = 280
 }
 
 async function callGeminiChat(apiKey, systemInstruction, messages, timeoutMs = 4500) {
-  const targets = await getAvailableGeminiTargets(apiKey);
+  const rawTargets = await getAvailableGeminiTargets(apiKey);
+  const now = Date.now();
+  const healthy = [];
+  const cooled = [];
+  for (const t of rawTargets) {
+    const until = _geminiChatCooldown.get(t.model) || 0;
+    if (until > now) cooled.push(t);
+    else {
+      if (until) _geminiChatCooldown.delete(t.model);
+      healthy.push(t);
+    }
+  }
+  const targets = [...healthy, ...cooled];
   let lastError = null;
   let attempts = 0;
 
@@ -441,7 +501,7 @@ async function callGeminiChat(apiKey, systemInstruction, messages, timeoutMs = 4
   };
 
   for (const target of targets) {
-    if (attempts >= 5) break;
+    if (attempts >= 6) break;
     attempts++;
 
     try {
@@ -460,6 +520,9 @@ async function callGeminiChat(apiKey, systemInstruction, messages, timeoutMs = 4
 
       if (!res.ok) {
         const errText = await res.text();
+        if (res.status === 503 || res.status === 500 || res.status === 504 || res.status === 429) {
+          _geminiChatCooldown.set(target.model, Date.now() + GEMINI_CHAT_COOLDOWN_MS);
+        }
         throw new Error('gemini ' + target.model + ' (' + res.status + '): ' + errText.slice(0, 180));
       }
 
@@ -467,6 +530,7 @@ async function callGeminiChat(apiKey, systemInstruction, messages, timeoutMs = 4
       const text = extractGeminiChatText(data);
       if (!text) throw new Error('Respon Gemini kosong.');
 
+      _geminiChatCooldown.delete(target.model);
       return {
         text,
         model: 'gemini/' + target.model,

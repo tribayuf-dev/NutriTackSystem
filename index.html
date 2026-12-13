@@ -514,7 +514,8 @@ function compressThumb(src,cb,maxDim=480,quality=0.72){
   im.onerror=()=>{if(cb)cb(src)};
   im.src=src;
 }
-const save=()=>{
+const save=(opts)=>{
+  const skipCloud = Boolean(opts && opts.skipCloud);
   try{
     if(S.bk)S.bk.dirty=(S.bk.dirty||0)+1;
     if(S.fimg){
@@ -536,12 +537,14 @@ const save=()=>{
     safeS.fimg=safeFimg;
     localStorage.setItem('nt2',JSON.stringify(safeS));
     if(typeof maybeSyncPushStatusOnSave==='function')maybeSyncPushStatusOnSave();
+    if(!skipCloud && typeof scheduleCloudPushSync==='function')scheduleCloudPushSync(1800);
     return true;
   }catch(e){
     console.warn('localStorage quota reached, saving text data safely',e);
     try{
       const minS={...S,fimg:{}};
       localStorage.setItem('nt2',JSON.stringify(minS));
+      if(!skipCloud && typeof scheduleCloudPushSync==='function')scheduleCloudPushSync(1800);
       return true;
     }catch(e2){
       console.error('Critical storage failure',e2);
@@ -901,7 +904,51 @@ function vBk(){const r=XI.res,c=(l,v)=>`<div class="card" style="padding:10px;ba
 return`<div class="card md:col-span-2"><b>Cadangan dan Pemindahan Data</b><p class="mu text-xs mt-1 mb-3">Ekspor seluruh data (catatan makanan, air, berat badan, target, profil, Food Database kustom beserta gambar, resep, dan pengaturan) ke satu berkas JSON. Impor berkas itu di perangkat atau browser lain untuk melanjutkan. Kata sandi tidak ikut diekspor.</p>${bkCtl()}<div class="grid md:grid-cols-2 gap-6"><div><div class="font-semibold text-sm mb-2">Ekspor</div><div class="flex flex-wrap gap-2"><button class="btn" data-a="xe">${MS('download',18)} Unduh Cadangan (.json)</button><button class="gh" data-a="xc">Salin Teks Cadangan</button><button class="gh" data-a="bksh">Bagikan…</button></div><p class="mu text-xs mt-2">Data saat ini: ${n0(S.logs.length)} catatan makanan, ${n0(S.water.length)} input air, ${n0(S.wt.length)} data berat, ${n0(S.cf.length)} item makanan kustom, ${n0(S.rcp.length)} resep, ${n0(Object.keys(S.fimg).length)} gambar.</p>${XO?`<textarea class="inp text-xs mt-2" rows="4" readonly id="xo">${esc(XO)}</textarea>`:''}</div>
 <div><div class="font-semibold text-sm mb-2">Impor</div><label class="gh cursor-pointer inline-block mb-2">Pilih Berkas Cadangan<input type="file" id="xif" accept=".json,.txt,application/json" style="display:none"></label><textarea class="inp text-xs" rows="3" data-i="xi-txt" placeholder="atau tempel isi berkas cadangan di sini">${esc(XI.txt)}</textarea><button class="gh mt-2" data-a="xp">Periksa Cadangan</button>${r?(r.fatal?`<div class="text-sm mt-3" style="color:var(--P)">${esc(r.fatal)}</div>`:`<div class="mt-3"><div class="mu text-xs mb-2">Diekspor: ${r.when?new Date(r.when).toLocaleString('id-ID'):'tidak diketahui'}</div><div class="grid grid-cols-3 gap-2">${c('Catatan makanan',n0(r.c.logs))}${c('Berat',n0(r.c.wt))}${c('Item kustom',n0(r.c.cf))}${c('Resep',n0(r.c.rcp))}${c('Input air',n0(r.c.water))}${c('Gambar',n0(r.c.img))}</div>${r.bad?`<div class="text-xs mt-2" style="color:var(--C)">${r.bad} entri tidak valid akan diabaikan.</div>`:''}<div class="flex flex-wrap gap-2 mt-3"><button class="btn" data-a="xm">Gabungkan dengan Data Saat Ini</button><button class="btn" style="background:var(--C);color:#1d1200" data-a="xr">Timpa Semua Data</button></div><p class="mu text-xs mt-2"><b>Gabungkan</b>: menambahkan data yang belum ada, yang sudah ada dilewati. <b>Timpa Semua</b>: mengganti seluruh isi sistem di perangkat ini dengan cadangan.</p></div>`):''}</div></div></div>`}
 function set(){const s=S.set,c=S.cfg,perm=('Notification' in window)?Notification.permission:'unsupported',nB=s.nB!==undefined?s.nB:(s.n1!==undefined?s.n1:1),nL=s.nL!==undefined?s.nL:(s.n1!==undefined?s.n1:1),nD=s.nD!==undefined?s.nD:(s.n1!==undefined?s.n1:1),nW=s.nW!==undefined?s.nW:(s.n2!==undefined?s.n2:1),tg=(k,l)=>`<label class="flex justify-between items-center py-2"><span>${l}</span><input type="checkbox" data-i="s-${k}" ${s[k]?'checked':''} style="width:20px;height:20px;accent-color:var(--pc)"></label>`,cf=(k,l,v,u)=>`<label class="text-sm font-semibold">${l} (${u})<input class="inp mt-1" type="number" step="any" min="0" data-i="${k}" value="${v}"></label>`,csv='tanggal,waktu_makan,jam,makanan,jumlah,satuan,gram,kkal,protein,karbohidrat,lemak\n'+S.logs.map(l=>[l.d,l.m,l.t,l.n,l.q,l.u,r0(l.g),r0(l.sn.k),r1(l.sn.p),r1(l.sn.c),r1(l.sn.f)].join(',')).join('\n');
-return hd('Settings')+`<div class="grid md:grid-cols-2 gap-4"><div class="card"><b>${tr('langTitle')}</b><div class="flex gap-2 mt-3 flex-wrap">${LANGS.map(x=>`<button class="chip ${(s.lang||'id')==x[0]?'on':''}" data-a="lang" data-v="${x[0]}">${x[2]} ${x[1]}</button>`).join('')}</div><p class="mu text-xs mt-2">${tr('langDesc')}</p></div><div class="card"><b>${tr('themeTitle')}</b><div class="flex gap-2 mt-3 flex-wrap">${[['light','Putih'],['dark','Biru Gelap'],['auto','Ikuti Perangkat']].map(x=>`<button class="chip ${(s.theme||'auto')==x[0]?'on':''}" data-a="th" data-v="${x[0]}">${x[1]}</button>`).join('')}</div><p class="mu text-xs mt-2">Putih = tampilan terang. Biru Gelap = tampilan malam. Pilihan tersimpan di peramban ini.</p></div><div class="card md:col-span-2" id="notif-settings-card">
+return hd('Settings')+`<div class="grid md:grid-cols-2 gap-4"><div class="card"><b>${tr('langTitle')}</b><div class="flex gap-2 mt-3 flex-wrap">${LANGS.map(x=>`<button class="chip ${(s.lang||'id')==x[0]?'on':''}" data-a="lang" data-v="${x[0]}">${x[2]} ${x[1]}</button>`).join('')}</div><p class="mu text-xs mt-2">${tr('langDesc')}</p></div><div class="card"><b>${tr('themeTitle')}</b><div class="flex gap-2 mt-3 flex-wrap">${[['light','Putih'],['dark','Biru Gelap'],['auto','Ikuti Perangkat']].map(x=>`<button class="chip ${(s.theme||'auto')==x[0]?'on':''}" data-a="th" data-v="${x[0]}">${x[1]}</button>`).join('')}</div><p class="mu text-xs mt-2">Putih = tampilan terang. Biru Gelap = tampilan malam. Pilihan tersimpan di peramban ini.</p></div>
+<div class="card md:col-span-2" id="cloud-sync-card">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--ln);flex-wrap:wrap">
+    <div style="display:flex;align-items:center;gap:10px">
+      <div style="width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:rgba(37,99,235,0.12);color:#2563eb">
+        ${MS('cloud_done', 22)}
+      </div>
+      <div>
+        <b style="font-size:15px;display:block">Cloud Sync &amp; Akun Multi-Perangkat (Supabase)</b>
+        <span class="mu text-xs">Simpan seluruh catatan, Food Database, foto &amp; jadwal notifikasi aman di Cloud</span>
+      </div>
+    </div>
+    <span style="font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:9999px;background:${(CLOUD_SESSION&&CLOUD_SESSION.accessToken)?'rgba(16,185,129,0.16)':CLOUD_UI.configured?'rgba(37,99,235,0.12)':'rgba(245,158,11,0.16)'};color:${(CLOUD_SESSION&&CLOUD_SESSION.accessToken)?'#059669':CLOUD_UI.configured?'#2563eb':'#d97706'}">
+      ${(CLOUD_SESSION&&CLOUD_SESSION.accessToken)?(CLOUD_UI.syncing?'⏳ Menyinkronkan…':'☁️ Tersambung ke Cloud'):CLOUD_UI.configured?'🔗 Siap Dihubungkan':'💾 Mode Lokal'}
+    </span>
+  </div>
+  ${(CLOUD_SESSION && CLOUD_SESSION.accessToken) ? `
+    <div style="padding:12px;border-radius:12px;background:var(--tk);border:1px solid var(--ln);margin-bottom:12px;font-size:12px;display:grid;gap:6px">
+      <div style="display:flex;justify-content:space-between;gap:8px"><span class="mu">Akun Cloud Aktif</span><b>${esc(CLOUD_SESSION.email || S.u.email)}</b></div>
+      <div style="display:flex;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--ln)"><span class="mu">Sinkronisasi Terakhir</span><b style="color:#059669">${CLOUD_UI.lastSyncAt ? (new Date(CLOUD_UI.lastSyncAt).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}) + ' · rev #' + (CLOUD_UI.revision||1)) : 'Siap sinkron otomatis'}</b></div>
+      <div style="display:flex;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--ln)"><span class="mu">Cakupan Data</span><b>Journal, Air, Berat, Olahraga, Food DB, Foto &amp; Notif</b></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn text-xs py-2 px-3.5 flex items-center gap-1.5" data-a="cloudsyncnow" ${CLOUD_UI.syncing?'disabled':''}>
+        ${MS('cloud_sync', 16)} ${CLOUD_UI.syncing?'Menyinkronkan…':'Sinkronkan Sekarang'}
+      </button>
+      <button class="gh text-xs py-1.5 px-3 flex items-center gap-1.5" data-a="cloudpullnow" ${CLOUD_UI.syncing?'disabled':''}>
+        ${MS('cloud_download', 15)} Ambil Data Terbaru dari Cloud
+      </button>
+    </div>
+  ` : CLOUD_UI.configured ? `
+    <p class="mu text-xs leading-relaxed mb-3">
+      Server <b>Supabase Cloud</b> sudah aktif! Hubungkan akun Cloud sekarang untuk memindahkan seluruh catatan lokal Anda ke Cloud secara otomatis agar aman dan bisa dibuka dari HP lain maupun laptop.
+    </p>
+    <button class="btn text-xs py-2 px-3.5 flex items-center gap-1.5" data-a="cloudconnectopen">
+      ${MS('cloud_upload', 16)} Hubungkan Akun Cloud &amp; Migrasi Data
+    </button>
+  ` : `
+    <p class="mu text-xs leading-relaxed">
+      Saat ini data tersimpan di peramban perangkat ini (Mode Lokal). Setelah <b>Supabase</b> dihubungkan di Environment Variables Vercel (<code>SUPABASE_URL</code>, <code>SUPABASE_ANON_KEY</code>, <code>SUPABASE_SERVICE_ROLE_KEY</code>), tombol sinkronisasi multi-perangkat akan aktif otomatis di sini.
+    </p>
+  `}
+  ${CLOUD_UI.err ? `<div style="margin-top:8px;font-size:11.5px;color:var(--P)">${esc(CLOUD_UI.err)}</div>` : ''}
+</div>
+<div class="card md:col-span-2" id="notif-settings-card">
   <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-4 flex-wrap gap-2">
     <div class="flex items-center gap-2.5">
       <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style="background:rgba(16,185,129,0.12);color:var(--pr)">
@@ -938,7 +985,7 @@ return hd('Settings')+`<div class="grid md:grid-cols-2 gap-4"><div class="card">
         <b style="color:${_pushSubscription?'#059669':perm==='granted'?'#0284c7':'#d97706'}">${_pushSubscription?'✅ Terhubung':perm==='granted'?'🔄 Menunggu Sinkron':'⚠️ Belum Aktif'}</b>
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--ln)">
-        <span class="mu">2. Database Jadwal Cloud (Redis)</span>
+        <span class="mu">2. Database Jadwal Cloud (${_pushCloudState.provider==='supabase'?'Supabase':_pushCloudState.provider==='upstash-redis'?'Redis':'Supabase'})</span>
         <b style="color:${_pushCloudState.synced?'#059669':(_pushCloudState.checked&&!_pushCloudState.configured)?'#d97706':'var(--mu)'}">${_pushCloudState.syncing?'⏳ Menyinkronkan…':_pushCloudState.synced?('✅ Tersinkron' + (_pushCloudState.lastSyncAt?' · '+new Date(_pushCloudState.lastSyncAt).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}):'')):(_pushCloudState.checked&&!_pushCloudState.configured)?'⚠️ Belum Dihubungkan':'⏳ Memeriksa…'}</b>
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--ln)">
@@ -1062,7 +1109,23 @@ return hd('Settings')+`<div class="grid md:grid-cols-2 gap-4"><div class="card">
   </div>
 </div><div class="card"><b>Preferensi Satuan</b><div class="flex gap-2 mt-3"><button class="chip ${s.unit=='m'?'on':''}" data-a="un" data-v="m">Metrik</button><button class="chip ${s.unit=='i'?'on':''}" data-a="un" data-v="i">Imperial</button></div><p class="mu text-xs mt-2">Memengaruhi tampilan berat badan.</p></div><div class="card"><b>Preferensi Nutrisi & Olahraga</b>${tg('sod','Tampilkan gula dan natrium di Dashboard')}${tg('exEat','Tambahkan kalori olahraga ke kuota makan harian')}<p class="mu text-xs mt-1">Jika dinonaktifkan (default), kalori olahraga murni dihitung sebagai pembakaran/defisit dan tidak menambah sisa jatah makan harian.</p></div><div class="card"><b>Privasi</b>${tg('pv','Izinkan analitik penggunaan anonim')}<p class="mu text-xs">Data prototipe ini hanya tersimpan di peramban Anda.</p></div><div class="card"><b>Ekspor Data</b><textarea class="inp mt-2 text-xs" rows="5" readonly id="csv">${csv}</textarea><button class="gh mt-2" data-a="cp">Salin CSV</button></div>
 ${vBk()}<div class="card md:col-span-2"><b>Konfigurasi Sistem: Perhitungan Target</b><p class="mu text-xs mb-3">Nilai default perhitungan Goals & Targets. Pada versi produksi, pengaturan ini hanya dapat diubah oleh admin.</p><div class="grid grid-cols-2 md:grid-cols-4 gap-3">${cf('cfg-deficit','Defisit kalori',c.deficit,'kkal/hari')}${cf('cfg-surplus','Surplus kalori',c.surplus,'kkal/hari')}${cf('cfgp-lose','Faktor protein: menurunkan',c.pf.lose,'g/kg')}${cf('cfgp-keep','Faktor protein: menjaga',c.pf.keep,'g/kg')}${cf('cfgp-gain','Faktor protein: menaikkan',c.pf.gain,'g/kg')}${cf('cfgp-custom','Faktor protein: kustom',c.pf.custom,'g/kg')}${cf('cfg-fat','Lemak',c.fat,'% kalori')}${cf('cfg-fiber','Serat',c.fiber,'g per 1.000 kkal')}${cf('cfg-water','Air',c.water,'ml per kg')}${cf('cfg-sugar','Batas gula',c.sugar,'% kalori')}${cf('cfg-sodium','Batas natrium',c.sodium,'mg')}</div><button class="gh mt-3" data-a="cfr">Kembalikan ke Default</button></div></div>`}
-function login(){const first=!S.u.ph;return`<div class="min-h-screen flex flex-col items-center justify-center p-4"><div class="card w-full max-w-sm"><div class="flex items-center gap-3 mb-2"><img src="/icon-192.png" alt="NutriTrack" style="width:42px;height:42px;border-radius:12px;object-fit:cover;box-shadow:0 4px 12px rgba(16,185,129,.35)"><div class="text-3xl font-extrabold pr">NutriTrack</div></div><div class="mu mb-5">Catat nutrisi harian dengan mudah.</div><label class="text-sm font-semibold">Email<input class="inp mt-1 mb-3" id="le" type="email" autocomplete="username" value="${esc(S.u.email||'')}"></label><label class="text-sm font-semibold">Kata Sandi<input class="inp mt-1" id="lp" type="password" autocomplete="${first?'new-password':'current-password'}"></label><div id="lerr" class="text-sm mt-2" style="color:var(--P)"></div><button class="btn w-full justify-center mt-4" data-a="li">${first?'Buat Akun & Masuk':'Masuk'}</button><p class="mu text-xs mt-3">${first?'Masuk pertama kali akan membuat akun di perangkat ini (kata sandi minimal 8 karakter). ':''}Data tersimpan di browser perangkat ini dan tidak dikirim ke server.</p></div>${FT}</div>`}
+function login(){
+  const isCloud = Boolean(CLOUD_UI.configured);
+  const mode = CLOUD_UI.loginMode || 'signin';
+  const first = !S.u.ph;
+  const isSignup = isCloud ? (mode === 'signup') : first;
+  return `<div class="min-h-screen flex flex-col items-center justify-center p-4"><div class="card w-full max-w-sm"><div class="flex items-center gap-3 mb-2"><img src="/icon-192.png" alt="NutriTrack" style="width:42px;height:42px;border-radius:12px;object-fit:cover;box-shadow:0 4px 12px rgba(16,185,129,.35)"><div class="text-3xl font-extrabold pr">NutriTrack</div></div><div class="mu mb-4">Catat nutrisi harian dengan mudah.</div>
+  ${isCloud ? `<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;border-radius:10px;margin-bottom:14px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.28);font-size:11.5px;color:#059669;font-weight:600">${MS('cloud_done',16)} Cloud Sync Aktif — Data otomatis sinkron lintas perangkat</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:12px;background:var(--tk);border:1px solid var(--ln);margin-bottom:14px">
+    <button type="button" data-a="cloudloginmode" data-v="signin" style="padding:8px;border-radius:9px;font-size:12.5px;font-weight:700;cursor:pointer;border:none;background:${!isSignup?'var(--cd)':'transparent'};color:${!isSignup?'var(--pr)':'var(--mu)'};box-shadow:${!isSignup?'0 1px 4px rgba(0,0,0,0.08)':'none'}">Masuk</button>
+    <button type="button" data-a="cloudloginmode" data-v="signup" style="padding:8px;border-radius:9px;font-size:12.5px;font-weight:700;cursor:pointer;border:none;background:${isSignup?'var(--cd)':'transparent'};color:${isSignup?'var(--pr)':'var(--mu)'};box-shadow:${isSignup?'0 1px 4px rgba(0,0,0,0.08)':'none'}">Daftar Baru</button>
+  </div>` : ''}
+  ${isCloud && isSignup ? `<label class="text-sm font-semibold block mb-3">Nama Panggilan<input class="inp mt-1" id="lnm" type="text" autocomplete="name" placeholder="mis. Bayu" value="${esc(S.u.name||'')}"></label>` : ''}
+  <label class="text-sm font-semibold block mb-3">Email<input class="inp mt-1" id="le" type="email" autocomplete="username" value="${esc(CLOUD_UI.draftEmail||S.u.email||'')}"></label>
+  <label class="text-sm font-semibold block">Kata Sandi<input class="inp mt-1" id="lp" type="password" autocomplete="${isSignup?'new-password':'current-password'}" placeholder="${isSignup?'Minimal 8 karakter':''}"></label>
+  <div id="lerr" class="text-sm mt-2" style="color:var(--P)">${esc(CLOUD_UI.err||'')}</div>
+  <button class="btn w-full justify-center mt-4" data-a="li" ${CLOUD_UI.authBusy?'disabled':''}>${CLOUD_UI.authBusy?'Memproses…':(isCloud?(isSignup?'Daftar Akun Cloud & Masuk':'Masuk & Sinkronkan Data'):(first?'Buat Akun & Masuk':'Masuk'))}</button>
+  <p class="mu text-xs mt-3">${isCloud ? (isSignup ? 'Akun Cloud menyimpan seluruh catatan & foto Anda secara aman agar bisa dibuka dari HP lain atau laptop.' : 'Masuk dengan akun Cloud Anda untuk langsung menyinkronkan seluruh data di perangkat ini.') : ((first?'Masuk pertama kali akan membuat akun di perangkat ini (kata sandi minimal 8 karakter). ':'') + 'Data tersimpan di browser perangkat ini dan tidak dikirim ke server.')}</p></div>${FT}</div>`}
 const sb=()=>`<div class="card mb-4 flex items-center gap-3 cursor-pointer" style="background:var(--tk)" data-a="go" data-r="goals">${MS('tune',22,'color:var(--pr)')}<div><b class="text-sm">Lengkapi profil dan Goal Anda</b><div class="mu text-xs">Isi data di Goals & Targets agar target kalori dan nutrisi dihitung sesuai Anda.</div></div></div>`;
 const FT='<div class="ftr">Design By Tribayu · Powered By Claude</div>';
 function shell(c,r){const on=k=>r==k||(k=='rep'&&(r=='weekly'||r=='monthly'))||(k=='foods'&&r.startsWith('food/'));const nl=n=>`<a class="nv cursor-pointer ${on(n[0])?'on':''}" data-a="go" data-r="${n[0]}" title="${tr(n[0])}">${ic(n[2])}<span class="hidden lg:inline">${tr(n[0])}</span></a>`;const activeAlerts=getSmartAlerts(D),notifCount=activeAlerts.length;
@@ -1135,6 +1198,447 @@ function renderAimKeysModal() {
 }
 
 // ─── Health & Fitness: Aktivitas Fisik (MET) & Mindful Eating ──────────────────
+// ─── Cloud Sync & Multi-Device Auth Engine (Supabase All-in-One) ──────────────
+let CLOUD_SESSION = (() => {
+  try { return JSON.parse(localStorage.getItem('nt_cloud_session') || 'null'); } catch (_) { return null; }
+})();
+let CLOUD_UI = (() => {
+  let meta = {};
+  try { meta = JSON.parse(localStorage.getItem('nt_cloud_meta') || '{}'); } catch (_) {}
+  return {
+    configured: false,
+    checked: false,
+    syncing: false,
+    lastSyncAt: meta.lastSyncAt || null,
+    revision: Number(meta.revision) || 0,
+    dirty: Boolean(meta.dirty),
+    err: '',
+    loginMode: 'signin',
+    authBusy: false,
+    modalOpen: false,
+    modalMode: 'signup',
+    modalErr: ''
+  };
+})();
+let _cloudPushTimer = null;
+let _lastCloudPullMs = 0;
+
+function persistCloudSession() {
+  try {
+    if (CLOUD_SESSION) localStorage.setItem('nt_cloud_session', JSON.stringify(CLOUD_SESSION));
+    else localStorage.removeItem('nt_cloud_session');
+  } catch (_) {}
+}
+
+function persistCloudMeta() {
+  try {
+    localStorage.setItem('nt_cloud_meta', JSON.stringify({
+      lastSyncAt: CLOUD_UI.lastSyncAt,
+      revision: CLOUD_UI.revision,
+      dirty: CLOUD_UI.dirty
+    }));
+  } catch (_) {}
+}
+
+function hasMeaningfulLocalData(st) {
+  if (!st || typeof st !== 'object') return false;
+  return Boolean(
+    (st.logs && st.logs.length > 0) ||
+    (st.water && st.water.length > 0) ||
+    (st.wt && st.wt.length > 0) ||
+    (st.ex && st.ex.length > 0) ||
+    (st.cf && st.cf.length > 0) ||
+    (st.rcp && st.rcp.length > 0) ||
+    st.setup
+  );
+}
+
+function normalizeLoadedState(st) {
+  const base = init();
+  const out = { ...base, ...(st || {}) };
+  out.u = { ...base.u, ...(out.u || {}), in: true };
+  out.pf = { ...base.pf, ...(out.pf || {}) };
+  out.pf.g = out.pf.g || 'keep';
+  out.cfg = { ...JSON.parse(JSON.stringify(CFG0)), ...(out.cfg || {}) };
+  out.set = { ...base.set, ...(out.set || {}) };
+  out.bk = { ...base.bk, ...(out.bk || {}) };
+  out.tw = { ...base.tw, ...(out.tw || {}) };
+  out.logs = Array.isArray(out.logs) ? out.logs : [];
+  out.water = Array.isArray(out.water) ? out.water : [];
+  out.wt = Array.isArray(out.wt) ? out.wt : [];
+  out.ex = Array.isArray(out.ex) ? out.ex : [];
+  out.chat = Array.isArray(out.chat) ? out.chat : [];
+  out.cf = (Array.isArray(out.cf) ? out.cf : []).map(f => ({ ...f, cat: CM[f.cat] || f.cat, st: f.st == 'Custom' ? 'Buatan sendiri' : f.st }));
+  out.rcp = Array.isArray(out.rcp) ? out.rcp : [];
+  out.del = Array.isArray(out.del) ? out.del : [];
+  out.fav = Array.isArray(out.fav) ? out.fav : [];
+  out.tpl = Array.isArray(out.tpl) ? out.tpl : [];
+  out.fimg = (out.fimg && typeof out.fimg === 'object') ? out.fimg : {};
+  out.notifDismissed = (out.notifDismissed && typeof out.notifDismissed === 'object') ? out.notifDismissed : {};
+  out.tg = calcT(out.pf, (out.tg && out.tg.man) || {}, out.cfg);
+  return out;
+}
+
+function mergeArrayByKey(baseArr, overlayArr, keyFn) {
+  const map = new Map();
+  (Array.isArray(baseArr) ? baseArr : []).forEach((item, idx) => {
+    const k = keyFn(item, idx);
+    if (k !== undefined && k !== null) map.set(k, item);
+  });
+  (Array.isArray(overlayArr) ? overlayArr : []).forEach((item, idx) => {
+    const k = keyFn(item, idx);
+    if (k !== undefined && k !== null) map.set(k, item);
+  });
+  return [...map.values()];
+}
+
+function mergeCloudAndLocalState(localS, cloudS) {
+  if (!cloudS || typeof cloudS !== 'object') return normalizeLoadedState(localS);
+  const mergedFimg = { ...(localS.fimg || {}) };
+  for (const [k, v] of Object.entries(cloudS.fimg || {})) {
+    if (!mergedFimg[k] || (typeof v === 'string' && v.startsWith('https://'))) {
+      mergedFimg[k] = v;
+    }
+  }
+  const merged = {
+    ...cloudS,
+    ...localS,
+    u: { ...(cloudS.u || {}), ...(localS.u || {}), in: true },
+    pf: { ...(cloudS.pf || {}), ...(localS.pf || {}) },
+    cfg: { ...(cloudS.cfg || {}), ...(localS.cfg || {}) },
+    set: { ...(cloudS.set || {}), ...(localS.set || {}) },
+    logs: mergeArrayByKey(cloudS.logs, localS.logs, (x, i) => x?.id || ('l_' + i)),
+    water: mergeArrayByKey(cloudS.water, localS.water, (x, i) => x?.id || ('w_' + i)),
+    ex: mergeArrayByKey(cloudS.ex, localS.ex, (x, i) => x?.id || ('e_' + i)),
+    wt: mergeArrayByKey(cloudS.wt, localS.wt, (x, i) => x?.d || ('wt_' + i)).sort((a, b) => String(a.d || '').localeCompare(String(b.d || ''))),
+    cf: mergeArrayByKey(cloudS.cf, localS.cf, (x, i) => x?.id || ('cf_' + i)),
+    rcp: mergeArrayByKey(cloudS.rcp, localS.rcp, (x, i) => x?.id || ('rcp_' + i)),
+    tpl: mergeArrayByKey(cloudS.tpl, localS.tpl, (x, i) => x?.id || ('tpl_' + i)),
+    chat: mergeArrayByKey(cloudS.chat, localS.chat, (x, i) => x?.id || ('ch_' + i)).slice(-80),
+    fav: [...new Set([...(cloudS.fav || []), ...(localS.fav || [])])],
+    del: [...new Set([...(cloudS.del || []), ...(localS.del || [])])],
+    fimg: mergedFimg,
+    setup: Boolean(localS.setup || cloudS.setup)
+  };
+  return normalizeLoadedState(merged);
+}
+
+async function checkCloudAvailability() {
+  try {
+    const res = await fetch('/api/cloud-auth');
+    if (!res.ok) return false;
+    const data = await res.json();
+    CLOUD_UI.checked = true;
+    CLOUD_UI.configured = Boolean(data.configured);
+    if (!S.u.in || (typeof route === 'function' && route() === 'set')) render();
+    return CLOUD_UI.configured;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function ensureValidCloudToken() {
+  if (!CLOUD_SESSION || !CLOUD_SESSION.accessToken) return null;
+  const now = Date.now();
+  if (CLOUD_SESSION.expiresAt && (CLOUD_SESSION.expiresAt - now) > 120000) {
+    return CLOUD_SESSION.accessToken;
+  }
+  if (!CLOUD_SESSION.refreshToken) {
+    return CLOUD_SESSION.accessToken;
+  }
+  try {
+    const res = await fetch('/api/cloud-auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'refresh', refreshToken: CLOUD_SESSION.refreshToken })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.success && data.session?.access_token) {
+      CLOUD_SESSION = {
+        userId: data.user?.id || CLOUD_SESSION.userId,
+        email: data.user?.email || CLOUD_SESSION.email,
+        name: data.user?.name || CLOUD_SESSION.name,
+        accessToken: data.session.access_token,
+        refreshToken: data.session.refresh_token || CLOUD_SESSION.refreshToken,
+        expiresAt: data.session.expires_at
+      };
+      persistCloudSession();
+      return CLOUD_SESSION.accessToken;
+    }
+    if (res.status === 401 || data.expired) {
+      CLOUD_SESSION = null;
+      persistCloudSession();
+      return null;
+    }
+  } catch (_) {}
+  return CLOUD_SESSION ? CLOUD_SESSION.accessToken : null;
+}
+
+async function uploadPendingCloudImages(token) {
+  if (!token || !S.fimg) return;
+  const entries = Object.entries(S.fimg).filter(([, v]) => typeof v === 'string' && v.startsWith('data:image/') && v.length > 4000);
+  if (entries.length === 0) return;
+
+  let uploadedAny = false;
+  for (const [imgId, dataUrl] of entries.slice(0, 6)) {
+    try {
+      const resp = await fetch('/api/cloud-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+        body: JSON.stringify({ imageId: imgId, dataUrl })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.ok && data.url) {
+        S.fimg[imgId] = data.url;
+        uploadedAny = true;
+      }
+    } catch (_) {}
+  }
+  if (uploadedAny) save({ skipCloud: true });
+}
+
+async function pushCloudState(opts = {}) {
+  const silent = opts.silent !== false;
+  if (!CLOUD_SESSION || !CLOUD_SESSION.accessToken) return false;
+  if (CLOUD_UI.syncing && !opts.force) return false;
+
+  CLOUD_UI.syncing = true;
+  CLOUD_UI.err = '';
+  if (!silent || (typeof route === 'function' && route() === 'set')) render();
+
+  try {
+    const token = await ensureValidCloudToken();
+    if (!token) {
+      CLOUD_UI.syncing = false;
+      CLOUD_UI.err = 'Sesi Cloud berakhir. Silakan login ulang.';
+      if (!silent) tst(CLOUD_UI.err);
+      render();
+      return false;
+    }
+
+    await uploadPendingCloudImages(token);
+
+    const res = await fetch('/api/cloud-sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: JSON.stringify({ state: S })
+    });
+    const data = await res.json().catch(() => ({}));
+
+    CLOUD_UI.syncing = false;
+    if (res.ok && data.ok) {
+      CLOUD_UI.configured = true;
+      CLOUD_UI.revision = Number(data.revision) || (CLOUD_UI.revision + 1);
+      CLOUD_UI.lastSyncAt = data.updatedAt || new Date().toISOString();
+      CLOUD_UI.dirty = false;
+      persistCloudMeta();
+      if (!silent) tst('Seluruh data berhasil disinkronkan ke Cloud! ☁️✅');
+      if (!silent || (typeof route === 'function' && route() === 'set')) render();
+      return true;
+    }
+    if (res.status === 401 || data.expired) {
+      CLOUD_SESSION = null;
+      persistCloudSession();
+    }
+    CLOUD_UI.err = data.error || 'Gagal menyimpan ke Cloud.';
+    if (!silent) tst(CLOUD_UI.err);
+    if (!silent || (typeof route === 'function' && route() === 'set')) render();
+    return false;
+  } catch (e) {
+    CLOUD_UI.syncing = false;
+    console.warn('[CloudSync] Push error:', e);
+    if (!silent) tst('Koneksi ke Cloud terputus. Data tetap aman di perangkat ini.');
+    if (!silent || (typeof route === 'function' && route() === 'set')) render();
+    return false;
+  }
+}
+
+async function pullCloudState(opts = {}) {
+  const silent = opts.silent !== false;
+  const isFreshLogin = Boolean(opts.isFreshLogin);
+  const differentUser = Boolean(opts.differentUser);
+  if (!CLOUD_SESSION || !CLOUD_SESSION.accessToken) return false;
+
+  CLOUD_UI.syncing = true;
+  CLOUD_UI.err = '';
+  if (!silent || (typeof route === 'function' && route() === 'set')) render();
+
+  try {
+    const token = await ensureValidCloudToken();
+    if (!token) {
+      CLOUD_UI.syncing = false;
+      render();
+      return false;
+    }
+
+    const res = await fetch('/api/cloud-sync', {
+      method: 'GET',
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    const data = await res.json().catch(() => ({}));
+    _lastCloudPullMs = Date.now();
+    CLOUD_UI.syncing = false;
+
+    if (!res.ok || !data.ok) {
+      if (data.configured === false) CLOUD_UI.configured = false;
+      CLOUD_UI.err = data.error || '';
+      if (!silent && data.error) tst(data.error);
+      render();
+      return false;
+    }
+
+    CLOUD_UI.configured = true;
+    const cloudRev = Number(data.revision || 0);
+
+    if (!data.hasData) {
+      // Akun Cloud masih kosong -> migrasikan seluruh data lokal sekarang ke Cloud!
+      if (hasMeaningfulLocalData(S) || isFreshLogin) {
+        await pushCloudState({ silent, force: true });
+      }
+      return true;
+    }
+
+    // Cloud memiliki data!
+    const localHasData = hasMeaningfulLocalData(S);
+    let needPushBack = false;
+
+    if (differentUser || !localHasData || (!CLOUD_UI.dirty && cloudRev > CLOUD_UI.revision) || opts.preferCloud) {
+      // Ambil penuh dari Cloud (perangkat baru, ganti akun, atau Cloud lebih baru)
+      S = normalizeLoadedState(data.state);
+      S.u.email = CLOUD_SESSION.email || S.u.email;
+      S.u.name = S.u.name || CLOUD_SESSION.name;
+      S.u.in = true;
+    } else if (CLOUD_UI.dirty || opts.mergeLocal) {
+      // Kedua sisi punya data -> gabungkan aman tanpa kehilangan 1 catatan pun!
+      S = mergeCloudAndLocalState(S, data.state);
+      S.u.email = CLOUD_SESSION.email || S.u.email;
+      S.u.name = S.u.name || CLOUD_SESSION.name;
+      S.u.in = true;
+      needPushBack = true;
+    }
+
+    CLOUD_UI.revision = cloudRev;
+    CLOUD_UI.lastSyncAt = data.updatedAt || new Date().toISOString();
+    CLOUD_UI.dirty = needPushBack;
+    persistCloudMeta();
+    save({ skipCloud: true });
+    render();
+
+    if (needPushBack) {
+      await pushCloudState({ silent: true, force: true });
+    } else if (!silent) {
+      tst('Data terbaru dari Cloud berhasil dimuat! ☁️✅');
+    }
+    return true;
+  } catch (e) {
+    CLOUD_UI.syncing = false;
+    console.warn('[CloudSync] Pull error:', e);
+    if (!silent) tst('Gagal memuat data Cloud. Cek koneksi internet.');
+    render();
+    return false;
+  }
+}
+
+function scheduleCloudPushSync(delayMs = 1800) {
+  if (!CLOUD_SESSION || !CLOUD_SESSION.accessToken) return;
+  CLOUD_UI.dirty = true;
+  persistCloudMeta();
+  if (_cloudPushTimer) clearTimeout(_cloudPushTimer);
+  _cloudPushTimer = setTimeout(() => {
+    _cloudPushTimer = null;
+    pushCloudState({ silent: true });
+  }, delayMs);
+}
+
+async function initCloudSync() {
+  const isAvail = await checkCloudAvailability();
+  if (isAvail && CLOUD_SESSION && CLOUD_SESSION.accessToken && S.u.in) {
+    await pullCloudState({ silent: true });
+    if (_pushSubscription && 'Notification' in window && Notification.permission === 'granted') {
+      syncPushToCloud({ silent: true });
+    }
+  }
+}
+
+function vCloudConnectModal() {
+  const isSignup = CLOUD_UI.modalMode !== 'signin';
+  return `<div class="ov" role="dialog" aria-modal="true"><div class="card w-full max-w-sm" style="padding:18px;box-sizing:border-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <b style="font-size:16px">☁️ Hubungkan ke Cloud</b>
+      <button class="ib" data-a="cloudconnectx" aria-label="Tutup">${MS('close', 20)}</button>
+    </div>
+    <p class="mu text-xs leading-relaxed mb-3">
+      Seluruh data catatan lokal Anda (<b>${n0(S.logs.length)}</b> makanan, <b>${n0(S.water.length)}</b> air, <b>${n0(S.cf.length)}</b> Food DB kustom, <b>${n0(S.rcp.length)}</b> resep) akan otomatis disinkronkan ke akun Cloud Anda.
+    </p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:11px;background:var(--tk);border:1px solid var(--ln);margin-bottom:12px">
+      <button type="button" data-a="cloudmodalmode" data-v="signup" style="padding:7px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;border:none;background:${isSignup?'var(--cd)':'transparent'};color:${isSignup?'var(--pr)':'var(--mu)'}">Daftar Akun Baru</button>
+      <button type="button" data-a="cloudmodalmode" data-v="signin" style="padding:7px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;border:none;background:${!isSignup?'var(--cd)':'transparent'};color:${!isSignup?'var(--pr)':'var(--mu)'}">Sudah Punya Akun</button>
+    </div>
+    <label class="text-xs font-semibold block mb-2.5">Email Cloud<input class="inp mt-1" id="cc-em" type="email" value="${esc(CLOUD_UI.draftEmail||S.u.email||'')}"></label>
+    <label class="text-xs font-semibold block mb-2">Kata Sandi<input class="inp mt-1" id="cc-pw" type="password" placeholder="${isSignup?'Minimal 8 karakter':'Kata sandi akun Cloud'}"></label>
+    ${CLOUD_UI.modalErr ? `<div style="font-size:12px;color:var(--P);margin-top:6px">${esc(CLOUD_UI.modalErr)}</div>` : ''}
+    <div style="display:flex;gap:8px;margin-top:14px">
+      <button class="gh flex-1 justify-center" data-a="cloudconnectx">Batal</button>
+      <button class="btn flex-1 justify-center" data-a="cloudconnectgo" ${CLOUD_UI.authBusy?'disabled':''}>${CLOUD_UI.authBusy?'Menghubungkan…':(isSignup?'Daftar & Migrasi':'Masuk & Gabungkan')}</button>
+    </div>
+  </div></div>`;
+}
+
+async function submitCloudConnectModal() {
+  const em = (document.getElementById('cc-em')?.value || '').trim().toLowerCase();
+  const pw = document.getElementById('cc-pw')?.value || '';
+  CLOUD_UI.draftEmail = em;
+  if (!/^\S+@\S+\.\S+$/.test(em)) { CLOUD_UI.modalErr = 'Masukkan alamat email yang valid.'; render(); return; }
+  if (pw.length < 8) { CLOUD_UI.modalErr = 'Kata sandi minimal 8 karakter.'; render(); return; }
+
+  CLOUD_UI.authBusy = true;
+  CLOUD_UI.modalErr = '';
+  render();
+
+  try {
+    const action = CLOUD_UI.modalMode === 'signin' ? 'signin' : 'signup';
+    const res = await fetch('/api/cloud-auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, email: em, password: pw, name: S.u.name || em.split('@')[0] })
+    });
+    const data = await res.json().catch(() => ({}));
+    CLOUD_UI.authBusy = false;
+
+    if (!res.ok || !data.success || !data.session?.access_token) {
+      CLOUD_UI.modalErr = data.error || 'Gagal menghubungkan ke Cloud.';
+      render();
+      return;
+    }
+
+    CLOUD_SESSION = {
+      userId: data.user.id,
+      email: data.user.email,
+      name: data.user.name || S.u.name,
+      accessToken: data.session.access_token,
+      refreshToken: data.session.refresh_token,
+      expiresAt: data.session.expires_at
+    };
+    persistCloudSession();
+    S.u.email = data.user.email;
+    if (!S.u.name && data.user.name) S.u.name = data.user.name;
+    S.u.in = true;
+    CLOUD_UI.modalOpen = false;
+    CLOUD_UI.modalErr = '';
+    save({ skipCloud: true });
+    render();
+
+    await pullCloudState({ silent: false, mergeLocal: true, isFreshLogin: true });
+    if (_pushSubscription && 'Notification' in window && Notification.permission === 'granted') {
+      syncPushToCloud({ silent: true });
+    }
+  } catch (e) {
+    CLOUD_UI.authBusy = false;
+    CLOUD_UI.modalErr = 'Gagal terhubung ke server Cloud. Periksa internet Anda.';
+    render();
+  }
+}
+
 // ─── Tahap 5: Notifikasi & Smart Momentum Alerts ─────────────────────────────
 let NOTIF_MODAL = false;
 const VAPID_PUBLIC_KEY = 'BGFr_JXbzCgEXF6dkdwVRFy4XPvlU5RZ32ClDWWcnz1wfAwMgGLwuBQn5NvPAtG20SFRRP3kmo4IjGqbAiw4VzM';
@@ -1255,9 +1759,14 @@ async function syncPushToCloud(opts = {}) {
     }
 
     const payload = buildPushSyncPayload(sub);
+    const pushHeaders = { 'Content-Type': 'application/json' };
+    if (typeof ensureValidCloudToken === 'function') {
+      const tok = await ensureValidCloudToken().catch(() => null);
+      if (tok) pushHeaders['Authorization'] = 'Bearer ' + tok;
+    }
     const res = await fetch('/api/push-subscribe', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: pushHeaders,
       body: JSON.stringify(payload)
     });
     const data = await res.json().catch(() => ({}));
@@ -3110,7 +3619,7 @@ function vChatModal(){
   </div>`;
 }
 
-function vModal(){if(CHAT_OPEN)return vChatModal();if(AIM_KEYS_MODAL)return renderAimKeysModal();if(NOTIF_MODAL)return vNotifModal();if(EX_MODAL)return vExModal();if(BCM)return vBcm();if(AIM)return vAim();const cm=(t,d,bt,y,n)=>`<div class="ov" role="dialog" aria-modal="true"><div class="card max-w-sm w-full"><b>${t}</b><p class="mu text-sm my-2">${d}</p><div class="flex gap-2 justify-end"><button class="gh" data-a="${n}">Batal</button><button class="btn" style="background:var(--P);color:#fff" data-a="${y}">${bt}</button></div></div></div>`;
+function vModal(){if(CLOUD_UI&&CLOUD_UI.modalOpen)return vCloudConnectModal();if(CHAT_OPEN)return vChatModal();if(AIM_KEYS_MODAL)return renderAimKeysModal();if(NOTIF_MODAL)return vNotifModal();if(EX_MODAL)return vExModal();if(BCM)return vBcm();if(AIM)return vAim();const cm=(t,d,bt,y,n)=>`<div class="ov" role="dialog" aria-modal="true"><div class="card max-w-sm w-full"><b>${t}</b><p class="mu text-sm my-2">${d}</p><div class="flex gap-2 justify-end"><button class="gh" data-a="${n}">Batal</button><button class="btn" style="background:var(--P);color:#fff" data-a="${y}">${bt}</button></div></div></div>`;
 if(DF)return cm('Hapus item makanan?','Item dihapus dari Food Database dan tidak muncul lagi saat mencatat makanan. Catatan jurnal yang sudah ada tetap tersimpan.','Hapus','dfy','dfn');if(RD)return cm('Hapus resep?','Resep dan menu terkait di Food Database akan dihapus. Catatan jurnal yang sudah ada tetap tersimpan.','Hapus','rdy','rdn');if(CF)return cm('Hapus catatan makanan?','Data yang dihapus tidak dapat dikembalikan.','Hapus','cy','cn');if(RC)return cm('Reset data?','Seluruh catatan, target, resep, dan pengaturan akan dikosongkan, dan Food Database kembali ke master awal. Akun login tetap. Disarankan mengunduh cadangan terlebih dahulu.','Reset','rcy','rcn');
 if(CPM){const c=CPM,mnm=MEALS.find(m=>m[0]==c.m)[1],tg=`<div class="grid grid-cols-2 gap-2 mt-3"><input class="inp text-left" id="cd" type="date" max="${td}" value="${c.d}" style="height:44px"><select class="inp" id="ctm" style="height:44px">${MEALS.map(m=>`<option value="${m[0]}" ${m[0]==c.tm?'selected':''}>${m[1]}</option>`).join('')}</select></div>`,err=c.e?`<div class="text-sm mt-2" style="color:var(--P)">${c.e}</div>`:'';
 return`<div class="ov" role="dialog" aria-modal="true"><div class="card w-full max-w-md overflow-auto" style="max-height:calc(100vh - 48px)"><div class="flex justify-between mb-2"><b>${c.t=='copy'?'Salin '+mnm:c.t=='save'?'Simpan sebagai Template':'Pakai Template'}</b><button data-a="cpx" aria-label="Tutup">✕</button></div>${c.t=='copy'?`<p class="mu text-sm">Salin semua item ${mnm} pada ${fD(D)} ke tanggal dan waktu makan tujuan.</p>${tg}${err}<button class="btn w-full justify-center mt-4" data-a="cmy">Salin</button>`:c.t=='save'?`<p class="mu text-sm">Simpan item ${mnm} hari ini sebagai template untuk dipakai ulang.</p><input class="inp mt-3" id="cn" maxlength="40" placeholder="Nama template (mis. Sarapan Biasa)" value="${esc(c.name)}">${err}<button class="btn w-full justify-center mt-4" data-a="stz">Simpan Template</button>`:`<p class="mu text-sm">Pilih tujuan, lalu template yang akan dipakai. Nilai gizi sesuai saat template disimpan.</p>${tg}${err}<div class="mt-3">${S.tpl.map(t=>{const k=t.items.reduce((a,x)=>a+(x.sn?x.sn.k:0),0);return`<div class="flex items-center gap-2 py-2" style="border-top:1px solid var(--ln)"><div class="flex-1 min-w-0"><b class="text-sm block truncate">${esc(t.name)}</b><span class="mu text-xs">${t.items.length} item · ${n0(k)} kkal</span></div><button class="btn" style="padding:6px 12px" data-a="tpy" data-id="${t.id}">Pakai</button><button class="ib dl" data-a="tpd" data-id="${t.id}" aria-label="Hapus template">${MS('delete',18)}</button></div>`}).join('')||'<div class="mu text-sm">Belum ada template.</div>'}</div>`}</div></div>`}
@@ -4949,6 +5458,7 @@ function dismissSplash(){
 
 let _lastOpenModalKey=null;
 function getActiveModalKey(){
+  if(CLOUD_UI&&CLOUD_UI.modalOpen)return 'cloud_connect';
   if(CHAT_OPEN)return 'chat';
   if(AIM_KEYS_MODAL)return 'aim_keys';
   if(NOTIF_MODAL)return 'notif';
@@ -5288,15 +5798,114 @@ else if(a=='lang'){S.set.lang=v;save();render();tst(v=='en'?'Language changed to
 else if(a=='langtoggle'){const nxt=curLang()=='id'?'en':curLang()=='en'?'ms':'id';S.set.lang=nxt;save();render();tst(nxt=='en'?'Language: English \uD83C\uDDEC\uD83C\uDDE7':nxt=='ms'?'Bahasa: Melayu \uD83C\uDDF2\uD83C\uDDFE':'Bahasa: Indonesia \uD83C\uDDEE\uD83C\uDDDE');return}
 else if(a=='th'){S.set.theme=v;save()}
 else if(a=='un'){S.set.unit=v;save()}
-else if(a=='lo'){S.u.in=false;save();location.hash=''}
+else if(a=='cloudloginmode'){CLOUD_UI.loginMode=v||'signin';CLOUD_UI.err='';render();return}
+else if(a=='cloudconnectopen'){CLOUD_UI.modalOpen=true;CLOUD_UI.modalMode='signup';CLOUD_UI.modalErr='';render();return}
+else if(a=='cloudconnectx'){CLOUD_UI.modalOpen=false;CLOUD_UI.modalErr='';render();return}
+else if(a=='cloudmodalmode'){CLOUD_UI.modalMode=v||'signup';CLOUD_UI.modalErr='';render();return}
+else if(a=='cloudconnectgo'){submitCloudConnectModal();return}
+else if(a=='cloudsyncnow'){pushCloudState({silent:false,force:true});return}
+else if(a=='cloudpullnow'){pullCloudState({silent:false,preferCloud:true});return}
+else if(a=='lo'){
+  S.u.in=false;
+  CLOUD_SESSION=null;
+  persistCloudSession();
+  CLOUD_UI.dirty=false;
+  persistCloudMeta();
+  save({skipCloud:true});
+  location.hash='';
+}
 else if(a=='rs2')RC=true;
 else if(a=='cp'){$('#csv').select();try{navigator.clipboard.writeText($('#csv').value)}catch(e){}tst('CSV disalin');return}
 render()});
-async function doLogin(){const em=$('#le').value.trim(),pw=$('#lp').value,er=$('#lerr');if(!/^\S+@\S+\.\S+$/.test(em)){er.textContent='Masukkan email yang valid.';return}
-if(S.u.ph){if(em.toLowerCase()!==String(S.u.email||'').toLowerCase()||await hx(pw)!==S.u.ph){er.textContent='Email atau kata sandi salah.';return}}
-else{if(pw.length<8){er.textContent='Kata sandi minimal 8 karakter untuk membuat akun di perangkat ini.';return}S.u.ph=await hx(pw);S.u.email=em;if(!S.u.name)S.u.name=em.split('@')[0].replace(/[._-]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase())}
-S.u.in=true;save();go('dash');render()}
-async function chPw(){const a=$('#np1').value,b=$('#np2').value;if(a.length<8){tst('Kata sandi baru minimal 8 karakter');return}if(a!==b){tst('Konfirmasi kata sandi tidak sama');return}S.u.ph=await hx(a);save();tst('Kata sandi berhasil diubah')}
+async function doLogin(){
+  const em=($('#le')?.value||'').trim(),pw=$('#lp')?.value||'',er=$('#lerr');
+  CLOUD_UI.draftEmail=em;
+  if(!/^\S+@\S+\.\S+$/.test(em)){if(er)er.textContent='Masukkan email yang valid.';return}
+
+  // Jalur 1: Supabase Cloud Auth aktif -> Login / Daftar Multi-Device
+  if(CLOUD_UI.configured){
+    const isSignup=(CLOUD_UI.loginMode==='signup');
+    if(isSignup && pw.length<8){if(er)er.textContent='Kata sandi minimal 8 karakter.';return}
+    if(!pw){if(er)er.textContent='Masukkan kata sandi Anda.';return}
+    const nm=($('#lnm')?.value||'').trim() || em.split('@')[0].replace(/[._-]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+    CLOUD_UI.authBusy=true;
+    CLOUD_UI.err='';
+    render();
+    try{
+      const res=await fetch('/api/cloud-auth',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:isSignup?'signup':'signin',email:em,password:pw,name:nm})
+      });
+      const data=await res.json().catch(()=>({}));
+      CLOUD_UI.authBusy=false;
+      if(!res.ok||!data.success||!data.session?.access_token){
+        CLOUD_UI.err=data.error||'Gagal masuk ke akun Cloud.';
+        render();
+        return;
+      }
+      const prevEmail=String(S.u.email||'').trim().toLowerCase();
+      const newEmail=String(data.user.email||em).trim().toLowerCase();
+      const differentUser=Boolean(prevEmail && prevEmail!==newEmail);
+      CLOUD_SESSION={
+        userId:data.user.id,
+        email:newEmail,
+        name:data.user.name||nm,
+        accessToken:data.session.access_token,
+        refreshToken:data.session.refresh_token,
+        expiresAt:data.session.expires_at
+      };
+      persistCloudSession();
+      if(differentUser){
+        S=init();
+        CLOUD_UI.revision=0;
+        CLOUD_UI.dirty=false;
+      }
+      S.u.email=newEmail;
+      if(!S.u.name||differentUser)S.u.name=data.user.name||nm;
+      S.u.ph=await hx(pw);
+      S.u.in=true;
+      save({skipCloud:true});
+      go('dash');
+      render();
+      await pullCloudState({silent:false,isFreshLogin:true,differentUser,mergeLocal:!differentUser});
+      if(_pushSubscription && 'Notification' in window && Notification.permission==='granted'){
+        syncPushToCloud({silent:true});
+      }
+      return;
+    }catch(e){
+      CLOUD_UI.authBusy=false;
+      CLOUD_UI.err='Tidak dapat menghubungi server Cloud. Cek koneksi internet Anda.';
+      render();
+      return;
+    }
+  }
+
+  // Jalur 2: Mode Lokal (jika Supabase belum dikonfigurasi)
+  if(S.u.ph){if(em.toLowerCase()!==String(S.u.email||'').toLowerCase()||await hx(pw)!==S.u.ph){if(er)er.textContent='Email atau kata sandi salah.';return}}
+  else{if(pw.length<8){if(er)er.textContent='Kata sandi minimal 8 karakter untuk membuat akun di perangkat ini.';return}S.u.ph=await hx(pw);S.u.email=em;if(!S.u.name)S.u.name=em.split('@')[0].replace(/[._-]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase())}
+  S.u.in=true;save();go('dash');render()
+}
+async function chPw(){
+  const a=$('#np1').value,b=$('#np2').value;
+  if(a.length<8){tst('Kata sandi baru minimal 8 karakter');return}
+  if(a!==b){tst('Konfirmasi kata sandi tidak sama');return}
+  if(CLOUD_SESSION && CLOUD_SESSION.accessToken){
+    try{
+      const tok=await ensureValidCloudToken();
+      if(tok){
+        const r=await fetch('/api/cloud-auth',{
+          method:'POST',
+          headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},
+          body:JSON.stringify({action:'change_password',newPassword:a})
+        });
+        const d=await r.json().catch(()=>({}));
+        if(!r.ok||!d.success){tst(d.error||'Gagal mengubah kata sandi Cloud');return}
+      }
+    }catch(e){tst('Gagal menghubungi server Cloud');return}
+  }
+  S.u.ph=await hx(a);save({skipCloud:true});tst('Kata sandi berhasil diubah ✅')
+}
 document.addEventListener('change',e=>{const t=e.target,i=t.dataset&&t.dataset.i;
 if(i&&i.startsWith('s-')){
   const n=i.slice(2);
@@ -5421,5 +6030,8 @@ if((e.target.id=='le'||e.target.id=='lp')&&e.key=='Enter'){doLogin();return}if(e
 if(e.key=='Escape'&&AIM){stopAimCamera();AIM=null;render();return}});
 try{window.matchMedia('(max-width:767px)').addEventListener('change',render)}catch(e){}
 let _mb=MOB();window.addEventListener('resize',()=>{const m=MOB();if(m!==_mb){_mb=m;render()}});
-window.addEventListener('hashchange',render);render();initStorageEngine();initServiceWorker();if(FIRST)seedMaster();setInterval(checkScheduledNotifications,60000);setTimeout(checkScheduledNotifications,2500);
+window.addEventListener('hashchange',render);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&CLOUD_SESSION&&CLOUD_SESSION.accessToken&&S.u.in&&(Date.now()-_lastCloudPullMs)>15000){pullCloudState({silent:true})}});
+window.addEventListener('online',()=>{if(CLOUD_SESSION&&CLOUD_SESSION.accessToken&&S.u.in){if(CLOUD_UI.dirty)pushCloudState({silent:true});else pullCloudState({silent:true})}});
+render();initStorageEngine();initServiceWorker();initCloudSync();if(FIRST)seedMaster();setInterval(checkScheduledNotifications,60000);setTimeout(checkScheduledNotifications,2500);
 </script></body></html>

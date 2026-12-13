@@ -14,6 +14,15 @@
     },
     "api/push-cron.js": {
       "maxDuration": 30
+    },
+    "api/cloud-auth.js": {
+      "maxDuration": 15
+    },
+    "api/cloud-sync.js": {
+      "maxDuration": 25
+    },
+    "api/cloud-image.js": {
+      "maxDuration": 25
     }
   },
   "headers": [

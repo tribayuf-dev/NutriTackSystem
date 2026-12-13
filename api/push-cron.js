@@ -16,6 +16,7 @@ import {
   saveSubscriptionRecord,
   deleteSubscriptionRecord,
   setLastCronRun,
+  getLiveUserCloudStateMap,
 } from './lib/pushStore.js';
 
 const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || 'BGFr_JXbzCgEXF6dkdwVRFy4XPvlU5RZ32ClDWWcnz1wfAwMgGLwuBQn5NvPAtG20SFRRP3kmo4IjGqbAiw4VzM';
@@ -238,6 +239,11 @@ export default async function handler(req, res) {
     await setLastCronRun(nowIso);
     const items = await getAllSubscriptionRecords();
 
+    // Khusus Supabase All-in-One: ambil status live catatan makan & air dari akun cloud pengguna
+    // agar catatan dari perangkat lain (mis. Laptop) langsung mencegah notif ganda di HP.
+    const linkedUserIds = items.map(it => it.record?.userId).filter(Boolean);
+    const liveCloudStates = await getLiveUserCloudStateMap(linkedUserIds);
+
     let checked = 0;
     let sent = 0;
     let skipped = 0;
@@ -252,7 +258,52 @@ export default async function handler(req, res) {
         continue;
       }
 
-      const { due } = evaluateDueNotifications(record, now);
+      // Gabungkan live cloud state (jika user login Cloud) ke record sebelum evaluasi jadwal
+      let evalRecord = record;
+      if (record.userId && liveCloudStates.has(String(record.userId))) {
+        const cloudS = liveCloudStates.get(String(record.userId));
+        const local = getLocalTimeParts(now, record.timezone || 'Asia/Jakarta', record.tzOffsetMin);
+        const cloudLogs = Array.isArray(cloudS?.logs) ? cloudS.logs : [];
+        const cloudWater = Array.isArray(cloudS?.water) ? cloudS.water : [];
+        const cloudMeals = [...new Set(cloudLogs.filter(x => x && x.d === local.dateStr).map(x => x.m))];
+        const cloudWaterMl = Math.round(cloudWater.filter(x => x && x.d === local.dateStr).reduce((a, b) => a + (Number(b.ml) || 0), 0));
+        const cloudWaterTarget = Math.round(Number(cloudS?.tg?.water) || Number(record.todayStatus?.waterTarget) || 2000);
+        const cloudSet = cloudS?.set || {};
+
+        const baseToday = record.todayStatus || {};
+        const mergedMeals = [...new Set([
+          ...(baseToday.date === local.dateStr && Array.isArray(baseToday.loggedMeals) ? baseToday.loggedMeals : []),
+          ...cloudMeals,
+        ])];
+        const mergedWaterMl = Math.max(
+          baseToday.date === local.dateStr ? (Number(baseToday.waterMl) || 0) : 0,
+          cloudWaterMl
+        );
+
+        evalRecord = {
+          ...record,
+          schedule: {
+            ...record.schedule,
+            ...(cloudSet.nB !== undefined ? { nB: cloudSet.nB ? 1 : 0 } : {}),
+            ...(cloudSet.nL !== undefined ? { nL: cloudSet.nL ? 1 : 0 } : {}),
+            ...(cloudSet.nD !== undefined ? { nD: cloudSet.nD ? 1 : 0 } : {}),
+            ...(cloudSet.nW !== undefined ? { nW: cloudSet.nW ? 1 : 0 } : {}),
+            ...(cloudSet.nWk !== undefined ? { nWk: cloudSet.nWk ? 1 : 0 } : {}),
+            ...(cloudSet.tB ? { tB: cloudSet.tB } : {}),
+            ...(cloudSet.tL ? { tL: cloudSet.tL } : {}),
+            ...(cloudSet.tD ? { tD: cloudSet.tD } : {}),
+            ...(cloudSet.tW ? { tW: parseInt(cloudSet.tW, 10) || 2 } : {}),
+          },
+          todayStatus: {
+            date: local.dateStr,
+            loggedMeals: mergedMeals,
+            waterMl: mergedWaterMl,
+            waterTarget: cloudWaterTarget,
+          },
+        };
+      }
+
+      const { due } = evaluateDueNotifications(evalRecord, now);
       if (due.length === 0) {
         skipped++;
         continue;

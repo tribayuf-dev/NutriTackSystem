@@ -17,6 +17,7 @@ import {
   getSubscriptionCount,
   getLastCronRun,
 } from './lib/pushStore.js';
+import { verifySupabaseUserFromRequest } from './lib/supabaseClient.js';
 
 function sanitizeTime(val, fallback) {
   const s = String(val || '').trim();
@@ -61,7 +62,7 @@ function isCronRecentlyActive(lastCronIso) {
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -118,8 +119,8 @@ export default async function handler(req, res) {
       return res.status(200).json({
         success: false,
         configured: false,
-        reason: 'REDIS_NOT_CONFIGURED',
-        message: 'Database Cloud Push (Upstash Redis) belum dihubungkan di Vercel Storage.',
+        reason: 'CLOUD_STORE_NOT_CONFIGURED',
+        message: 'Database Cloud (Supabase) belum dihubungkan di Environment Variables Vercel.',
       });
     }
 
@@ -132,6 +133,7 @@ export default async function handler(req, res) {
         });
       }
 
+      const authUser = await verifySupabaseUserFromRequest(req).catch(() => null);
       const deviceId = getDeviceIdFromEndpoint(subscription.endpoint);
       const existing = await getSubscriptionRecord(deviceId);
       const nowIso = new Date().toISOString();
@@ -143,6 +145,7 @@ export default async function handler(req, res) {
 
       const record = {
         deviceId,
+        userId: authUser?.id || existing?.userId || null,
         subscription: {
           endpoint: String(subscription.endpoint),
           expirationTime: subscription.expirationTime ?? null,
@@ -155,7 +158,7 @@ export default async function handler(req, res) {
         timezone: cleanTz,
         tzOffsetMin: cleanOffset,
         todayStatus: sanitizeTodayStatus(todayStatus || existing?.todayStatus || {}),
-        userName: String(userName || existing?.userName || '').trim().slice(0, 60),
+        userName: String(userName || authUser?.name || existing?.userName || '').trim().slice(0, 60),
         sentLog: (existing && typeof existing.sentLog === 'object') ? existing.sentLog : {},
         createdAt: existing?.createdAt || nowIso,
         updatedAt: nowIso,

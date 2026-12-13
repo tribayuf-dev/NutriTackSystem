@@ -1,22 +1,23 @@
-// NutriTrack Service Worker (PWA & Web Push Background Service)
-// Handles background push notifications when the app/browser is completely closed.
+// NutriTrack Service Worker (PWA & 24/7 Background Web Push Service)
+// Handles background push notifications on Lock Screen & Dynamic Island
+// even when the phone is locked or the app/browser is completely closed.
 
-const SW_VERSION = 'nutritrack-sw-v1.0';
+const SW_VERSION = 'nutritrack-sw-v2.0';
 
 // 1. Install & Activate Lifecycle
-self.addEventListener('install', (event) => {
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    clients.claim().then(() => {
-      console.log('[SW] NutriTrack Service Worker activated and controlling clients');
+    self.clients.claim().then(() => {
+      console.log('[SW] NutriTrack Service Worker activated:', SW_VERSION);
     })
   );
 });
 
-// 2. Background Push Event (Wakes up even when browser/app is killed from recent apps)
+// 2. Background Push Event (Wakes up even when phone is locked or app is closed)
 self.addEventListener('push', (event) => {
   let data = {};
   if (event.data) {
@@ -38,10 +39,7 @@ self.addEventListener('push', (event) => {
     data: {
       url: data.url || '/',
       date: new Date().toISOString()
-    },
-    actions: [
-      { action: 'open', title: 'Buka NutriTrack' }
-    ]
+    }
   };
 
   event.waitUntil(
@@ -49,22 +47,24 @@ self.addEventListener('push', (event) => {
   );
 });
 
-// 3. Notification Click Interaction (Opens or focuses the app)
+// 3. Notification Click Interaction (Focuses existing PWA or opens target route)
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = (event.notification.data && event.notification.data.url) || '/';
 
   event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      const fullTarget = new URL(targetUrl, self.location.origin).href;
       for (const client of clientList) {
-        if ('focus' in client) {
-          if (client.url.includes(self.registration.scope)) {
-            return client.focus();
+        if ('focus' in client && client.url.startsWith(self.location.origin)) {
+          if (targetUrl && targetUrl !== '/' && 'navigate' in client) {
+            return client.navigate(fullTarget).then(() => client.focus()).catch(() => client.focus());
           }
+          return client.focus();
         }
       }
-      if (clients.openWindow) {
-        return clients.openWindow(targetUrl);
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(fullTarget);
       }
     })
   );

@@ -8,6 +8,12 @@
     },
     "api/push-send.js": {
       "maxDuration": 30
+    },
+    "api/push-subscribe.js": {
+      "maxDuration": 15
+    },
+    "api/push-cron.js": {
+      "maxDuration": 30
     }
   },
   "headers": [

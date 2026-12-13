@@ -535,6 +535,7 @@ const save=()=>{
     }
     safeS.fimg=safeFimg;
     localStorage.setItem('nt2',JSON.stringify(safeS));
+    if(typeof maybeSyncPushStatusOnSave==='function')maybeSyncPushStatusOnSave();
     return true;
   }catch(e){
     console.warn('localStorage quota reached, saving text data safely',e);
@@ -916,29 +917,47 @@ return hd('Settings')+`<div class="grid md:grid-cols-2 gap-4"><div class="card">
     </span>
   </div>
 
-  <!-- Integrasi Notifikasi Layar Kunci (Web Push) -->
-  <div class="p-3.5 rounded-xl mb-4" style="background:var(--tk);border:1px solid var(--ln)">
-    <div class="flex items-center justify-between mb-1.5">
-      <b class="text-xs flex items-center gap-1.5">
-        ${MS('cell_tower', 16, 'color:var(--pr)')} Notifikasi Layar Kunci HP (Web Push)
+  <!-- Integrasi Notifikasi Layar Kunci (Web Push 24 Jam / Background Server) -->
+  <div style="padding:14px;border-radius:14px;margin-bottom:16px;background:var(--tk);border:1px solid var(--ln)">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+      <b style="font-size:12.5px;display:inline-flex;align-items:center;gap:6px">
+        ${MS('cell_tower', 16, 'color:var(--pr)')} Notifikasi Layar Kunci HP (Background Push 24 Jam)
       </b>
-      <span class="text-[11px] mu">Status: <b>${_pushSubscription ? 'Aktif' : (perm==='granted'?'Izin Siap':'Perlu Izin')}</b></span>
+      <span style="font-size:11px;font-weight:700;padding:2px 9px;border-radius:9999px;background:${(_pushCloudState.synced&&_pushCloudState.cronActive)?'rgba(16,185,129,0.16)':_pushSubscription?'rgba(2,132,199,0.14)':'rgba(245,158,11,0.16)'};color:${(_pushCloudState.synced&&_pushCloudState.cronActive)?'#059669':_pushSubscription?'#0284c7':'#d97706'}">
+        ${(_pushCloudState.synced&&_pushCloudState.cronActive)?'☁️ Aktif 24 Jam':_pushSubscription?'📱 Perangkat Siap':'⏳ Perlu Izin'}
+      </span>
     </div>
     <p class="mu text-xs leading-relaxed mb-3">
-      Notifikasi push memungkinkan HP Anda menerima pengingat jadwal makan dan minum air di Layar Kunci (Lock Screen), bahkan saat browser atau aplikasi NutriTrack sudah ditutup/dihapus dari riwayat (recent apps).
+      Server akan otomatis mengirim pengingat jadwal makan, minum air, &amp; ringkasan mingguan ke <b>Layar Kunci &amp; Dynamic Island</b> saat HP terkunci atau aplikasi ditutup. Saat HP mati total, pesan diantrekan Apple/Google hingga 24 jam dan masuk otomatis begitu HP menyala kembali.
     </p>
 
+    <!-- Status 3 Lapisan Background Push -->
+    <div style="display:grid;grid-template-columns:1fr;gap:6px;padding:10px 12px;border-radius:11px;margin-bottom:12px;background:var(--cd);border:1px solid var(--ln);font-size:11.5px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <span class="mu">1. Izin &amp; Langganan HP (APNs / FCM)</span>
+        <b style="color:${_pushSubscription?'#059669':perm==='granted'?'#0284c7':'#d97706'}">${_pushSubscription?'✅ Terhubung':perm==='granted'?'🔄 Menunggu Sinkron':'⚠️ Belum Aktif'}</b>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--ln)">
+        <span class="mu">2. Database Jadwal Cloud (Redis)</span>
+        <b style="color:${_pushCloudState.synced?'#059669':(_pushCloudState.checked&&!_pushCloudState.configured)?'#d97706':'var(--mu)'}">${_pushCloudState.syncing?'⏳ Menyinkronkan…':_pushCloudState.synced?('✅ Tersinkron' + (_pushCloudState.lastSyncAt?' · '+new Date(_pushCloudState.lastSyncAt).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}):'')):(_pushCloudState.checked&&!_pushCloudState.configured)?'⚠️ Belum Dihubungkan':'⏳ Memeriksa…'}</b>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--ln)">
+        <span class="mu">3. Penjadwal Otomatis (Cron 5 mnt)</span>
+        <b style="color:${_pushCloudState.cronActive?'#059669':'#d97706'}">${_pushCloudState.cronActive?('✅ Aktif' + (formatRelativePushTime(_pushCloudState.lastCronRunAt)?' · '+formatRelativePushTime(_pushCloudState.lastCronRunAt):'')):(_pushCloudState.checked&&!_pushCloudState.configured)?'— Menunggu Database':'⏳ Belum Berjalan'}</b>
+      </div>
+    </div>
+
     ${isIosDevice() && !isStandalonePwa() ? `
-      <div class="p-3 rounded-xl mb-3 flex items-start gap-2.5" style="background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.25)">
-        <span class="text-base shrink-0 mt-0.5">📱</span>
-        <div class="text-[11.5px] leading-relaxed">
-          <b class="text-blue-600 dark:text-blue-400 block mb-0.5">Petunjuk Khusus Pengguna iPhone (iOS 16.4+)</b>
-          <span class="mu">Agar notifikasi muncul di <b>Layar Kunci &amp; Dynamic Island</b> saat aplikasi ditutup: tekan tombol <b>Bagikan (Share ⬆️)</b> di Safari bawah, lalu pilih <b>"Tambah ke Layar Utama" (Add to Home Screen)</b>.</span>
+      <div style="padding:10px 12px;border-radius:11px;margin-bottom:12px;display:flex;align-items:flex-start;gap:10px;background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.25)">
+        <span style="font-size:16px;flex-shrink:0;margin-top:1px">📱</span>
+        <div style="font-size:11.5px;line-height:1.45">
+          <b style="color:#2563eb;display:block;margin-bottom:2px">Wajib untuk Pengguna iPhone (iOS 16.4+)</b>
+          <span class="mu">Agar notifikasi masuk ke <b>Layar Kunci &amp; Dynamic Island</b> saat aplikasi ditutup: tekan tombol <b>Bagikan (Share ⬆️)</b> di Safari bawah → pilih <b>"Tambah ke Layar Utama" (Add to Home Screen)</b>, lalu buka NutriTrack dari ikon Home Screen tersebut dan aktifkan notifikasi.</span>
         </div>
       </div>
     ` : ''}
 
-    <div class="flex gap-2 flex-wrap">
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
       ${perm !== 'granted' && perm !== 'unsupported' ? `
         <button class="btn text-xs py-2 px-3.5 flex items-center gap-1.5" data-a="notifreq">
           ${MS('notifications', 15)} Aktifkan Notifikasi Layar Kunci
@@ -947,6 +966,9 @@ return hd('Settings')+`<div class="grid md:grid-cols-2 gap-4"><div class="card">
       ${perm === 'granted' ? `
         <button class="btn text-xs py-2 px-3.5 flex items-center gap-1.5" style="background:#0284c7;color:#fff" data-a="notifpushtest" title="Kunci layar HP dalam 4 detik untuk melihat notifikasi muncul">
           ${MS('vibration', 16)} Uji Notifikasi Layar Kunci (Kunci HP)
+        </button>
+        <button class="gh text-xs py-1.5 px-3 flex items-center gap-1.5" data-a="notifcloudsync" ${_pushCloudState.syncing?'disabled':''}>
+          ${MS('cloud_sync', 15)} ${_pushCloudState.syncing?'Menyinkronkan…':'Sinkronkan Jadwal ke Cloud'}
         </button>
         <button class="gh text-xs py-1.5 px-3 flex items-center gap-1" data-a="notiftest">
           ${MS('send', 14)} Tes Notifikasi Cepat
@@ -1118,6 +1140,171 @@ let NOTIF_MODAL = false;
 const VAPID_PUBLIC_KEY = 'BGFr_JXbzCgEXF6dkdwVRFy4XPvlU5RZ32ClDWWcnz1wfAwMgGLwuBQn5NvPAtG20SFRRP3kmo4IjGqbAiw4VzM';
 let _swRegistration = null;
 let _pushSubscription = null;
+let _pushCloudState = {
+  checked: false,
+  configured: false,
+  synced: false,
+  lastSyncAt: null,
+  lastCronRunAt: null,
+  cronActive: false,
+  syncing: false,
+  provider: 'none'
+};
+let _pushSyncTimer = null;
+let _lastSyncedTodaySig = '';
+
+function formatRelativePushTime(isoStr) {
+  if (!isoStr) return '';
+  const ts = Date.parse(isoStr);
+  if (!Number.isFinite(ts)) return '';
+  const diffMin = Math.max(0, Math.round((Date.now() - ts) / 60000));
+  if (diffMin < 1) return 'baru saja';
+  if (diffMin < 60) return diffMin + ' mnt lalu';
+  const diffHr = Math.round(diffMin / 60);
+  return diffHr + ' jam lalu';
+}
+
+function getCurrentPushTodaySig() {
+  try {
+    const s = S.set || {};
+    const meals = [...new Set(lg(td).map(x => x.m))].sort().join(',');
+    const w = wat(td);
+    const sched = [s.nB, s.nL, s.nD, s.nW, s.nWk, s.tB, s.tL, s.tD, s.tW].join(',');
+    return `${td}|${meals}|${w}|${sched}`;
+  } catch (e) {
+    return '';
+  }
+}
+
+function buildPushSyncPayload(sub) {
+  const s = S.set || {};
+  const rawSub = (sub && typeof sub.toJSON === 'function') ? sub.toJSON() : sub;
+  let tz = 'Asia/Jakarta';
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Jakarta'; } catch (e) {}
+  return {
+    subscription: rawSub,
+    schedule: {
+      nB: s.nB !== undefined ? (s.nB ? 1 : 0) : (s.n1 !== undefined ? (s.n1 ? 1 : 0) : 1),
+      nL: s.nL !== undefined ? (s.nL ? 1 : 0) : (s.n1 !== undefined ? (s.n1 ? 1 : 0) : 1),
+      nD: s.nD !== undefined ? (s.nD ? 1 : 0) : (s.n1 !== undefined ? (s.n1 ? 1 : 0) : 1),
+      nW: s.nW !== undefined ? (s.nW ? 1 : 0) : (s.n2 !== undefined ? (s.n2 ? 1 : 0) : 1),
+      nWk: s.nWk !== undefined ? (s.nWk ? 1 : 0) : 1,
+      tB: s.tB || '07:30',
+      tL: s.tL || '12:30',
+      tD: s.tD || '18:30',
+      tW: parseInt(s.tW, 10) || 2
+    },
+    timezone: tz,
+    tzOffsetMin: -new Date().getTimezoneOffset(),
+    todayStatus: {
+      date: td,
+      loggedMeals: [...new Set(lg(td).map(x => x.m))],
+      waterMl: Math.round(wat(td) || 0),
+      waterTarget: Math.round((S.tg && S.tg.water) ? S.tg.water : 2000)
+    },
+    userName: (S.u && S.u.name) ? S.u.name : ''
+  };
+}
+
+async function checkPushCloudStatus() {
+  try {
+    const ep = (_pushSubscription && _pushSubscription.endpoint) ? encodeURIComponent(_pushSubscription.endpoint) : '';
+    const res = await fetch('/api/push-subscribe' + (ep ? ('?endpoint=' + ep) : ''));
+    if (!res.ok) return;
+    const data = await res.json();
+    _pushCloudState.checked = true;
+    _pushCloudState.configured = Boolean(data.configured);
+    _pushCloudState.provider = data.provider || 'none';
+    _pushCloudState.synced = Boolean(data.deviceRegistered);
+    _pushCloudState.lastSyncAt = data.lastSyncAt || _pushCloudState.lastSyncAt;
+    _pushCloudState.lastCronRunAt = data.lastCronRunAt || null;
+    _pushCloudState.cronActive = Boolean(data.cronActive);
+    if (typeof route === 'function' && route() === 'set') render();
+  } catch (e) {
+    console.warn('[PushCloud] Status check skipped:', e);
+  }
+}
+
+async function syncPushToCloud(opts = {}) {
+  const silent = opts.silent !== false;
+  const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
+  if (perm !== 'granted') {
+    await checkPushCloudStatus();
+    if (!silent) tst('Aktifkan izin notifikasi terlebih dahulu.');
+    return false;
+  }
+
+  _pushCloudState.syncing = true;
+  if (!silent || (typeof route === 'function' && route() === 'set')) render();
+
+  try {
+    let sub = _pushSubscription;
+    if (!sub || opts.forceSubscribe) {
+      sub = await subscribeToPush();
+    }
+    if (!sub || !sub.endpoint) {
+      _pushCloudState.syncing = false;
+      await checkPushCloudStatus();
+      if (!silent) {
+        tst(isIosDevice() && !isStandalonePwa()
+          ? 'Di iPhone, buka NutriTrack dari ikon Home Screen (Add to Home Screen) agar Push aktif.'
+          : 'Langganan Push belum tersedia di browser ini.');
+      }
+      if (typeof route === 'function' && route() === 'set') render();
+      return false;
+    }
+
+    const payload = buildPushSyncPayload(sub);
+    const res = await fetch('/api/push-subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+
+    _pushCloudState.checked = true;
+    _pushCloudState.syncing = false;
+    _pushCloudState.configured = Boolean(data.configured);
+    _pushCloudState.provider = data.provider || 'none';
+    _pushCloudState.synced = Boolean(data.success);
+    _pushCloudState.lastSyncAt = data.syncedAt || _pushCloudState.lastSyncAt;
+    _pushCloudState.lastCronRunAt = data.lastCronRunAt || _pushCloudState.lastCronRunAt;
+    _pushCloudState.cronActive = Boolean(data.cronActive);
+
+    if (data.success) {
+      _lastSyncedTodaySig = getCurrentPushTodaySig();
+      if (!silent) tst('Jadwal pengingat tersinkron ke Server Cloud! ☁️🔔');
+    } else if (!silent) {
+      tst(data.message || data.error || 'Server Cloud Push belum dihubungkan di Vercel Storage.');
+    }
+    if (!silent || (typeof route === 'function' && route() === 'set')) render();
+    return Boolean(data.success);
+  } catch (e) {
+    _pushCloudState.syncing = false;
+    console.warn('[PushCloud] Sync error:', e);
+    if (!silent) tst('Gagal menyinkronkan ke Server Cloud. Cek koneksi internet.');
+    if (typeof route === 'function' && route() === 'set') render();
+    return false;
+  }
+}
+
+function schedulePushCloudSync(delayMs = 1200) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (_pushSyncTimer) clearTimeout(_pushSyncTimer);
+  _pushSyncTimer = setTimeout(() => {
+    _pushSyncTimer = null;
+    syncPushToCloud({ silent: true });
+  }, delayMs);
+}
+
+function maybeSyncPushStatusOnSave() {
+  if (!_pushSubscription) return;
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const sig = getCurrentPushTodaySig();
+  if (sig && sig !== _lastSyncedTodaySig) {
+    schedulePushCloudSync(2500);
+  }
+}
 
 function isIosDevice() {
   return /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
@@ -1146,9 +1333,19 @@ async function initServiceWorker() {
       if ('pushManager' in reg) {
         _pushSubscription = await reg.pushManager.getSubscription();
       }
+      if ('Notification' in window && Notification.permission === 'granted') {
+        if (!_pushSubscription) {
+          await subscribeToPush();
+        }
+        await syncPushToCloud({ silent: true });
+      } else {
+        await checkPushCloudStatus();
+      }
     } catch(e) {
       console.warn('[SW] Register error:', e);
     }
+  } else {
+    checkPushCloudStatus();
   }
 }
 
@@ -1160,9 +1357,10 @@ async function requestWebNotificationPermission() {
   try {
     const perm = await Notification.requestPermission();
     if (perm === 'granted') {
-      tst('Notifikasi Web berhasil diaktifkan! ✅');
+      tst('Notifikasi Layar Kunci berhasil diaktifkan! ✅');
       await subscribeToPush();
-      sendWebNotification('NutriTrack Notifikasi Aktif 🥗', 'Pengingat makan dan hidrasi otomatis siap mendampingi target sehatmu.', 'notif_init');
+      await syncPushToCloud({ silent: true, forceSubscribe: true });
+      sendWebNotification('NutriTrack Notifikasi Aktif 🥗', 'Pengingat makan dan hidrasi otomatis siap dikirim ke Layar Kunci HP Anda.', 'notif_init');
     } else if (perm === 'denied') {
       tst('Izin notifikasi ditolak oleh peramban');
     }
@@ -1272,6 +1470,8 @@ function testNotification() {
 
 function checkScheduledNotifications() {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  // Jika Background Push Server 24 Jam sudah aktif & cron berjalan, hindari notifikasi ganda saat membuka aplikasi
+  if (_pushCloudState && _pushCloudState.synced && _pushCloudState.cronActive) return;
   const now = new Date();
   const dStr = td;
   const hh = now.getHours();
@@ -4839,6 +5039,7 @@ else if(a=='notifresetdismiss'){S.notifDismissed={};save();render();tst('Daftar 
 else if(a=='notifreq'){requestWebNotificationPermission();return}
 else if(a=='notiftest'){testNotification();return}
 else if(a=='notifpushtest'){testLockScreenPush();return}
+else if(a=='notifcloudsync'){syncPushToCloud({silent:false,forceSubscribe:true});return}
 else if(a=='notifact'){
   const act=b.dataset.act;
   if(act==='add-meal'){NOTIF_MODAL=false;openM({m:b.dataset.m||'b'});return}
@@ -5104,6 +5305,7 @@ if(i&&i.startsWith('s-')){
   if(n==='nW'){S.set.n2=S.set.nW?1:0;}
   save();
   render();
+  if(['nB','nL','nD','nW','nWk','tB','tL','tD','tW'].includes(n)) schedulePushCloudSync(600);
   return;
 }
 if(t.id=='chat-provider-select'){CHAT_PROVIDER=t.value;return}

@@ -5574,7 +5574,7 @@ let _splashDismissing = false;
 function vSplash(){
   if(!SPLASH_ACTIVE) return '';
   const isLogged = Boolean(S && S.u && S.u.in);
-  return `<div id="splash-overlay" data-a="splash-dismiss">
+  return `<div id="splash-overlay"${isLogged ? ' data-a="splash-dismiss"' : ''}>
     <div class="splash-desktop-brand">
       <div class="splash-desk-logo-box">
         <img src="/icon-512.png?v=20261213" alt="NutriTrack" class="splash-desk-logo">
@@ -5689,7 +5689,7 @@ if(MD.id&&MD.mode=='db'){const cur=fOf(MD.fo),okU=cur?un(cur).includes(MD.u):['g
 function calcLd(){MD.ld=true;render();setTimeout(()=>{if(MD){MD.ld=false;render()}},250)}
 function syncW(kg){if(!(kg>=20&&kg<=400))return;S.wt=S.wt.filter(x=>x.d!=td);S.wt.push({d:td,kg:+(+kg).toFixed(1),src:'profil'})}
 function recalc(){S.tg=calcT(S.pf,S.tg.man||{},S.cfg);save()}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v,id=b.dataset.id;if(a=='splash-dismiss'||a=='splash-start'||a=='splash-signin'){if(!S.u.in&&typeof CLOUD_UI!=='undefined'){if(a=='splash-start'){CLOUD_UI.loginMode='signup';CLOUD_UI.err='';render()}else if(a=='splash-signin'){CLOUD_UI.loginMode='signin';CLOUD_UI.err='';render()}}dismissSplash();if(a=='splash-start'||a=='splash-signin'){setTimeout(()=>{const inp=a=='splash-start'?(document.getElementById('lnm')||document.getElementById('le')||document.getElementById('lp')):(document.getElementById('le')||document.getElementById('lp'));if(inp)inp.focus()},200)}return}if(a=='li'){doLogin();return}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v,id=b.dataset.id;if(a=='splash-dismiss'||a=='splash-start'||a=='splash-signin'){if(a=='splash-dismiss'&&!(S&&S.u&&S.u.in))return;if(!S.u.in&&typeof CLOUD_UI!=='undefined'){if(a=='splash-start'){CLOUD_UI.loginMode='signup';CLOUD_UI.err='';render()}else if(a=='splash-signin'){CLOUD_UI.loginMode='signin';CLOUD_UI.err='';render()}}dismissSplash();if(a=='splash-start'||a=='splash-signin'){setTimeout(()=>{const inp=a=='splash-start'?(document.getElementById('lnm')||document.getElementById('le')||document.getElementById('lp')):(document.getElementById('le')||document.getElementById('lp'));if(inp)inp.focus()},200)}return}if(a=='li'){doLogin();return}
 if(a=='go')return go(b.dataset.r);
 if(a=='nop')return;
 if(a=='more')MORE=!MORE;

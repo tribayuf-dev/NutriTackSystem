@@ -538,14 +538,14 @@ const save=(opts)=>{
     safeS.fimg=safeFimg;
     localStorage.setItem('nt2',JSON.stringify(safeS));
     if(typeof maybeSyncPushStatusOnSave==='function')maybeSyncPushStatusOnSave();
-    if(!skipCloud && typeof scheduleCloudPushSync==='function')scheduleCloudPushSync(1800);
+    if(!skipCloud && typeof scheduleCloudPushSync==='function')scheduleCloudPushSync(700);
     return true;
   }catch(e){
     console.warn('localStorage quota reached, saving text data safely',e);
     try{
       const minS={...S,fimg:{}};
       localStorage.setItem('nt2',JSON.stringify(minS));
-      if(!skipCloud && typeof scheduleCloudPushSync==='function')scheduleCloudPushSync(1800);
+      if(!skipCloud && typeof scheduleCloudPushSync==='function')scheduleCloudPushSync(700);
       return true;
     }catch(e2){
       console.error('Critical storage failure',e2);
@@ -1224,6 +1224,7 @@ let CLOUD_UI = (() => {
 })();
 let _cloudPushTimer = null;
 let _lastCloudPullMs = 0;
+let _cloudRefreshPromise = null;
 
 function persistCloudSession() {
   try {
@@ -1319,6 +1320,8 @@ function mergeCloudAndLocalState(localS, cloudS) {
     chat: mergeArrayByKey(cloudS.chat, localS.chat, (x, i) => x?.id || ('ch_' + i)).slice(-80),
     fav: [...new Set([...(cloudS.fav || []), ...(localS.fav || [])])],
     del: [...new Set([...(cloudS.del || []), ...(localS.del || [])])],
+    ov: { ...(cloudS.ov || {}), ...(localS.ov || {}) },
+    mic: { ...(cloudS.mic || {}), ...(localS.mic || {}) },
     fimg: mergedFimg,
     setup: Boolean(localS.setup || cloudS.setup)
   };
@@ -1348,32 +1351,49 @@ async function ensureValidCloudToken() {
   if (!CLOUD_SESSION.refreshToken) {
     return CLOUD_SESSION.accessToken;
   }
+  // Single-flight lock: cegah 2 request paralel (mis. initServiceWorker + initCloudSync)
+  // memakai refresh_token yang sama secara bersamaan agar tidak ditolak rotasi token Supabase!
+  if (_cloudRefreshPromise) {
+    return await _cloudRefreshPromise;
+  }
+
+  const sentRefreshToken = CLOUD_SESSION.refreshToken;
+  _cloudRefreshPromise = (async () => {
+    try {
+      const res = await fetch('/api/cloud-auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'refresh', refreshToken: sentRefreshToken })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success && data.session?.access_token) {
+        CLOUD_SESSION = {
+          userId: data.user?.id || CLOUD_SESSION?.userId,
+          email: data.user?.email || CLOUD_SESSION?.email,
+          name: data.user?.name || CLOUD_SESSION?.name,
+          accessToken: data.session.access_token,
+          refreshToken: data.session.refresh_token || sentRefreshToken,
+          expiresAt: data.session.expires_at
+        };
+        persistCloudSession();
+        return CLOUD_SESSION.accessToken;
+      }
+      if ((res.status === 401 || data.expired) && CLOUD_SESSION && CLOUD_SESSION.refreshToken === sentRefreshToken) {
+        CLOUD_SESSION = null;
+        persistCloudSession();
+        CLOUD_UI.err = 'Sesi Cloud berakhir. Hubungkan ulang di Pengaturan → Cloud Sync agar data tersinkron.';
+        if (typeof route === 'function' && route() === 'set') render();
+        return null;
+      }
+    } catch (_) {}
+    return CLOUD_SESSION ? CLOUD_SESSION.accessToken : null;
+  })();
+
   try {
-    const res = await fetch('/api/cloud-auth', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'refresh', refreshToken: CLOUD_SESSION.refreshToken })
-    });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok && data.success && data.session?.access_token) {
-      CLOUD_SESSION = {
-        userId: data.user?.id || CLOUD_SESSION.userId,
-        email: data.user?.email || CLOUD_SESSION.email,
-        name: data.user?.name || CLOUD_SESSION.name,
-        accessToken: data.session.access_token,
-        refreshToken: data.session.refresh_token || CLOUD_SESSION.refreshToken,
-        expiresAt: data.session.expires_at
-      };
-      persistCloudSession();
-      return CLOUD_SESSION.accessToken;
-    }
-    if (res.status === 401 || data.expired) {
-      CLOUD_SESSION = null;
-      persistCloudSession();
-      return null;
-    }
-  } catch (_) {}
-  return CLOUD_SESSION ? CLOUD_SESSION.accessToken : null;
+    return await _cloudRefreshPromise;
+  } finally {
+    _cloudRefreshPromise = null;
+  }
 }
 
 function compressDataUrlForCloud(dataUrl, maxDim = 720, quality = 0.76) {
@@ -1510,10 +1530,12 @@ async function pushCloudState(opts = {}) {
     await uploadPendingCloudImages(token);
 
     const compactState = buildCompactStateForCloud(S);
+    const bodyStr = JSON.stringify({ state: compactState });
     const res = await fetch('/api/cloud-sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-      body: JSON.stringify({ state: compactState })
+      body: bodyStr,
+      keepalive: bodyStr.length < 60000
     });
     const rawText = await res.text().catch(() => '');
     let data = {};
@@ -1639,7 +1661,7 @@ async function pullCloudState(opts = {}) {
   }
 }
 
-function scheduleCloudPushSync(delayMs = 1800) {
+function scheduleCloudPushSync(delayMs = 700) {
   if (!CLOUD_SESSION || !CLOUD_SESSION.accessToken) return;
   CLOUD_UI.dirty = true;
   persistCloudMeta();
@@ -6034,7 +6056,7 @@ async function doLogin(){
       save({skipCloud:true});
       go('dash');
       render();
-      await pullCloudState({silent:false,isFreshLogin:true,differentUser,mergeLocal:!differentUser});
+      await pullCloudState({silent:false,isFreshLogin:true,differentUser,mergeLocal:!differentUser && CLOUD_UI.dirty,preferCloud:differentUser || !CLOUD_UI.dirty});
       if('Notification' in window && Notification.permission==='granted'){
         syncPushToCloud({silent:true,forceSubscribe:true});
       }
@@ -6203,7 +6225,20 @@ if(e.key=='Escape'&&AIM){stopAimCamera();AIM=null;render();return}});
 try{window.matchMedia('(max-width:767px)').addEventListener('change',render)}catch(e){}
 let _mb=MOB();window.addEventListener('resize',()=>{const m=MOB();if(m!==_mb){_mb=m;render()}});
 window.addEventListener('hashchange',render);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.u.in){checkPushCloudStatus();if(CLOUD_SESSION&&CLOUD_SESSION.accessToken&&(Date.now()-_lastCloudPullMs)>15000){pullCloudState({silent:true})}}});
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='hidden'&&CLOUD_SESSION&&CLOUD_SESSION.accessToken&&S.u.in&&CLOUD_UI.dirty){
+    if(_cloudPushTimer){clearTimeout(_cloudPushTimer);_cloudPushTimer=null;}
+    pushCloudState({silent:true});
+    return;
+  }
+  if(document.visibilityState==='visible'&&S.u.in){
+    checkPushCloudStatus();
+    if(CLOUD_SESSION&&CLOUD_SESSION.accessToken){
+      if(CLOUD_UI.dirty) pushCloudState({silent:true});
+      else if((Date.now()-_lastCloudPullMs)>12000) pullCloudState({silent:true});
+    }
+  }
+});
 window.addEventListener('online',()=>{if(CLOUD_SESSION&&CLOUD_SESSION.accessToken&&S.u.in){if(CLOUD_UI.dirty)pushCloudState({silent:true});else pullCloudState({silent:true})}});
 render();initStorageEngine();initServiceWorker();initCloudSync();if(FIRST)seedMaster();setInterval(checkScheduledNotifications,60000);setTimeout(checkScheduledNotifications,2500);
 </script></body></html>

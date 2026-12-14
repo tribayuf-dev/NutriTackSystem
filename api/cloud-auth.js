@@ -17,24 +17,24 @@ import {
 function mapAuthErrorId(rawMsg, statusCode) {
   const m = String(rawMsg || '').toLowerCase();
   if (m.includes('invalid login credentials') || m.includes('invalid_credentials')) {
-    return 'Email atau kata sandi salah. Periksa kembali lalu coba lagi.';
+    return 'Incorrect email or password. Please check and try again.';
   }
   if (m.includes('already been registered') || m.includes('already registered') || m.includes('email_exists')) {
-    return 'Email ini sudah terdaftar di Cloud. Silakan pilih tab "Masuk" untuk login.';
+    return 'This email is already registered. Please switch to the "Login" tab to sign in.';
   }
   if (m.includes('password should be at least')) {
-    return 'Kata sandi minimal 8 karakter.';
+    return 'Password must be at least 8 characters.';
   }
   if (m.includes('unable to validate email') || m.includes('invalid email')) {
-    return 'Format email tidak valid.';
+    return 'Please enter a valid email address.';
   }
   if (m.includes('email not confirmed')) {
-    return 'Email belum dikonfirmasi. Silakan cek kotak masuk atau coba daftar ulang.';
+    return 'Email is not confirmed yet. Please check your inbox or try again.';
   }
   if (statusCode === 429 || m.includes('rate limit')) {
-    return 'Terlalu banyak percobaan login. Tunggu sebentar lalu coba lagi.';
+    return 'Too many login attempts. Please wait a moment and try again.';
   }
-  return rawMsg || 'Autentikasi Cloud gagal. Coba beberapa saat lagi.';
+  return rawMsg || 'Authentication failed. Please try again.';
 }
 
 async function signInWithPassword(email, password) {

@@ -65,8 +65,15 @@ function buildSystemPrompt(userContext = {}) {
     ? `Beban Glikemik hari ini: GL ${glycemicLoad.score || 0} (${glycemicLoad.status || 'Moderat'}).`
     : 'Beban Glikemik: Belum ada data.';
 
+  const lang = userContext.lang === 'en' ? 'en' : (userContext.lang === 'ms' ? 'ms' : 'id');
+  const langRule = lang === 'en'
+    ? 'IMPORTANT LANGUAGE RULE: The user app language is set to ENGLISH. You MUST write your ENTIRE reply in warm, natural, concise English (including food names, headings, and tips, using "kcal").'
+    : (lang === 'ms'
+      ? 'PENTING (BAHASA): Bahasa aplikasi pengguna ialah BAHASA MELAYU. Anda WAJIB menjawab sepenuhnya dalam Bahasa Melayu yang mesra dan semula jadi.'
+      : 'Anda berbicara dalam Bahasa Indonesia yang ramah, hangat, empatik, suportif, dan berbasis bukti sains gizi terkini (evidence-based nutrition).');
+
   return `Anda adalah NutriBot, Asisten Ahli Gizi Klinis & Diet Companion berlisensi untuk aplikasi NutriTrack.
-Anda berbicara dalam Bahasa Indonesia yang ramah, hangat, empatik, suportif, dan berbasis bukti sains gizi terkini (evidence-based nutrition).
+${langRule}
 
 DATA & STATUS NUTRISI PENGGUNA HARI INI:
 - Nama: ${name}

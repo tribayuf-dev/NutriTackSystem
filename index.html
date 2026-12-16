@@ -3360,6 +3360,7 @@ Saat ini saya belum dapat menjawab topik di luar kesehatan & gizi, tetapi saya s
 Ada yang ingin kamu konsultasikan terkait pola makan atau target kebugaranmu hari ini?`;
 }
 
+let _chatOpenedAt=0;
 function closeNutriBotChat(){
   CHAT_OPEN=false;
   CHAT_LOADING=false;
@@ -3371,18 +3372,19 @@ function closeNutriBotChat(){
   }
   CHAT_IMAGE=null;
   S.chat=[]; // Validasi: tutup popup otomatis mengosongkan percakapan sebelumnya
-  save();
+  save({skipCloud:true});
   render();
 }
 
 function openNutriBotChat(){
+  _chatOpenedAt=Date.now();
   CHAT_OPEN=true;
   CHAT_LOADING=false;
   CHAT_ERR='';
   CHAT_INPUT='';
   CHAT_IMAGE=null;
   S.chat=[]; // Validasi: buka chat baru selalu mulai dari halaman awal fresh
-  save();
+  save({skipCloud:true});
   render();
   setTimeout(()=>{
     const el=document.getElementById('chat-history-container');
@@ -3577,25 +3579,44 @@ function getMascotPos(){
 
 function renderMascotButton(){
   const pos=getMascotPos();
-  return `<div id="nutribot-float-btn" class="fixed z-40 flex items-center justify-center select-none" style="left:${pos.x}px;top:${pos.y}px;width:58px;height:58px;border-radius:50%;box-shadow:0 6px 18px rgba(0,0,0,0.22);touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;overflow:hidden;background:#ffffff;border:2px solid #ffffff" title="Tanya NutriBot AI">
+  const lbl=_L('Tanya NutriTrack AI Coach','Ask NutriTrack AI Coach','Tanya NutriTrack AI Coach');
+  return `<button type="button" id="nutribot-float-btn" data-a="openchat" aria-label="${lbl}" class="fixed flex items-center justify-center select-none" style="z-index:55;left:${pos.x}px;top:${pos.y}px;width:58px;height:58px;padding:0;border-radius:50%;box-shadow:0 6px 18px rgba(0,0,0,0.22);touch-action:none;cursor:pointer;-webkit-user-select:none;user-select:none;overflow:hidden;background:#ffffff;border:2px solid #ffffff" title="${lbl}">
     <img src="nutribot-avatar.png" alt="NutriBot AI" style="width:100%;height:100%;object-fit:cover;border-radius:50%;pointer-events:none;display:block" draggable="false" onerror="this.onerror=null;this.src='nutribot-avatar.jpg'">
-  </div>`;
+  </button>`;
 }
 
 let _mascotDragging=false;
 let _mascotStartX=0,_mascotStartY=0;
 let _mascotInitialLeft=0,_mascotInitialTop=0;
 let _mascotMoved=false;
+let _mascotSuppressClickUntil=0;
 
 function initDraggableMascot(){
   const btn=document.getElementById('nutribot-float-btn');
   if(!btn||btn._dragInitialized)return;
   btn._dragInitialized=true;
 
-  const onPointerDown=e=>{
+  const usePointer=typeof window.PointerEvent==='function';
+
+  const cleanup=()=>{
+    _mascotDragging=false;
+    btn.style.cursor='pointer';
+    btn.style.transform='';
+    if(usePointer){
+      window.removeEventListener('pointermove',onMove);
+      window.removeEventListener('pointerup',onUp);
+      window.removeEventListener('pointercancel',onCancel);
+    }else{
+      window.removeEventListener('touchmove',onMove);
+      window.removeEventListener('touchend',onUp);
+      window.removeEventListener('touchcancel',onCancel);
+    }
+  };
+
+  const onDown=e=>{
     if(e.button!==undefined&&e.button!==0)return;
-    const clientX=e.clientX??(e.touches&&e.touches[0].clientX);
-    const clientY=e.clientY??(e.touches&&e.touches[0].clientY);
+    const pt=(e.touches&&e.touches[0])||e;
+    const clientX=pt.clientX,clientY=pt.clientY;
     if(clientX===undefined||clientY===undefined)return;
 
     _mascotDragging=true;
@@ -3609,33 +3630,36 @@ function initDraggableMascot(){
 
     btn.style.cursor='grabbing';
     btn.style.transition='transform 0.15s ease';
-    btn.style.transform='scale(1.08)';
+    btn.style.transform='scale(1.06)';
 
-    window.addEventListener('pointermove',onPointerMove,{passive:false});
-    window.addEventListener('pointerup',onPointerUp);
-    window.addEventListener('pointercancel',onPointerUp);
-    window.addEventListener('touchmove',onPointerMove,{passive:false});
-    window.addEventListener('touchend',onPointerUp);
-    window.addEventListener('touchcancel',onPointerUp);
+    if(usePointer){
+      window.addEventListener('pointermove',onMove,{passive:false});
+      window.addEventListener('pointerup',onUp);
+      window.addEventListener('pointercancel',onCancel);
+    }else{
+      window.addEventListener('touchmove',onMove,{passive:false});
+      window.addEventListener('touchend',onUp);
+      window.addEventListener('touchcancel',onCancel);
+    }
   };
 
-  const onPointerMove=e=>{
+  const onMove=e=>{
     if(!_mascotDragging)return;
-    const clientX=e.clientX??(e.touches&&e.touches[0].clientX);
-    const clientY=e.clientY??(e.touches&&e.touches[0].clientY);
+    const pt=(e.touches&&e.touches[0])||e;
+    const clientX=pt.clientX,clientY=pt.clientY;
     if(clientX===undefined||clientY===undefined)return;
 
     const dx=clientX-_mascotStartX;
     const dy=clientY-_mascotStartY;
 
-    if(Math.hypot(dx,dy)>6){
+    if(Math.hypot(dx,dy)>10){
       _mascotMoved=true;
       if(e.cancelable)e.preventDefault();
     }
 
     if(_mascotMoved){
-      const btnW=btn.offsetWidth||56;
-      const btnH=btn.offsetHeight||56;
+      const btnW=btn.offsetWidth||58;
+      const btnH=btn.offsetHeight||58;
       const maxLeft=window.innerWidth-btnW-8;
       const maxTop=window.innerHeight-btnH-72;
       const newLeft=Math.max(8,Math.min(maxLeft,_mascotInitialLeft+dx));
@@ -3649,21 +3673,21 @@ function initDraggableMascot(){
     }
   };
 
-  const onPointerUp=()=>{
+  const onCancel=()=>{
     if(!_mascotDragging)return;
-    _mascotDragging=false;
-    btn.style.cursor='grab';
-    btn.style.transform='';
+    const moved=_mascotMoved;
+    cleanup();
+    if(moved)_mascotSuppressClickUntil=Date.now()+400;
+  };
 
-    window.removeEventListener('pointermove',onPointerMove);
-    window.removeEventListener('pointerup',onPointerUp);
-    window.removeEventListener('pointercancel',onPointerUp);
-    window.removeEventListener('touchmove',onPointerMove);
-    window.removeEventListener('touchend',onPointerUp);
-    window.removeEventListener('touchcancel',onPointerUp);
+  const onUp=()=>{
+    if(!_mascotDragging)return;
+    const moved=_mascotMoved;
+    cleanup();
 
-    if(_mascotMoved){
-      const btnW=btn.offsetWidth||56;
+    if(moved){
+      _mascotSuppressClickUntil=Date.now()+400;
+      const btnW=btn.offsetWidth||58;
       const curLeft=parseFloat(btn.style.left)||0;
       const curTop=parseFloat(btn.style.top)||0;
       const midScreen=window.innerWidth/2;
@@ -3675,13 +3699,11 @@ function initDraggableMascot(){
         localStorage.setItem('nutribot_mascot_pos',JSON.stringify({x:snapLeft,y:curTop}));
       }catch(err){}
       setTimeout(()=>{if(btn)btn.style.transition='';},300);
-    }else{
-      openNutriBotChat();
     }
   };
 
-  btn.addEventListener('pointerdown',onPointerDown);
-  btn.addEventListener('touchstart',onPointerDown,{passive:true});
+  if(usePointer)btn.addEventListener('pointerdown',onDown);
+  else btn.addEventListener('touchstart',onDown,{passive:true});
 }
 
 function vChatModal(){
@@ -5769,8 +5791,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
 if(a=='go')return go(b.dataset.r);
 if(a=='nop')return;
 if(a=='more')MORE=!MORE;
-else if(a=='openchat'){openNutriBotChat();return}
-else if(a=='chatclose'||a=='chatbackdrop'){closeNutriBotChat();return}
+else if(a=='openchat'){if(Date.now()<_mascotSuppressClickUntil)return;openNutriBotChat();return}
+else if(a=='chatclose'){closeNutriBotChat();return}
+else if(a=='chatbackdrop'){if(Date.now()-_chatOpenedAt<350)return;closeNutriBotChat();return}
 else if(a=='chatclear'){S.chat=[];CHAT_ERR='';CHAT_INPUT='';save();render();return}
 else if(a=='chatattach'){triggerChatPhotoInput();return}
 else if(a=='chatclearphoto'){CHAT_IMAGE=null;render();return}
@@ -6307,7 +6330,7 @@ if(e.key=='Escape'&&CHAT_OPEN){closeNutriBotChat();return}if(e.key=='Escape'&&NO
 if((e.target.id=='le'||e.target.id=='lp')&&e.key=='Enter'){doLogin();return}if(e.target.id=='tq'&&e.key=='Enter'){FS.q=e.target.value;go('foods');return}if(e.target.id=='bc-manual-input'&&e.key=='Enter'){e.preventDefault();const c=e.target.value.trim();if(c){if(BCM)BCM.manualCode=c;onBarcodeScanned(c)}else{tst(tr('typeBarcodeFirst'))}return}if(e.key=='Escape'&&BCM){stopBcCamera();BCM=null;render();return}
 if(e.key=='Escape'&&AIM){stopAimCamera();AIM=null;render();return}});
 try{window.matchMedia('(max-width:767px)').addEventListener('change',render)}catch(e){}
-let _mb=MOB();window.addEventListener('resize',()=>{const m=MOB();if(m!==_mb){_mb=m;render()}});
+let _mb=MOB();window.addEventListener('resize',()=>{const m=MOB();if(m!==_mb){_mb=m;render()}else{const b=document.getElementById('nutribot-float-btn');if(b){const p=getMascotPos();b.style.left=p.x+'px';b.style.top=p.y+'px'}}});
 window.addEventListener('hashchange',render);
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='hidden'&&CLOUD_SESSION&&CLOUD_SESSION.accessToken&&S.u.in&&CLOUD_UI.dirty){

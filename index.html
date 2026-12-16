@@ -465,11 +465,12 @@ return{bmr:r0(bmr),tdee:r0(tdee),rec:r0(rec),kcal:r0(k),p:r0(pg),f:r0(fk/9),c:r0
 function init(){const L=[],W=[],X=[],T={b:'08:15',l:'12:30',s:'16:00',d:'19:30'},V=[[['telur',2,'butir','b'],['nasi',150,'g','b'],['kopi',1,'gelas','b'],['ayam',150,'g','l'],['nasi',1,'piring','l'],['brokoli',1,'mangkuk','l'],['pisang',1,'buah','s'],['teht',1,'gelas','s'],['tempe',3,'potong','d'],['tahu',2,'potong','d'],['nasi',1,'mangkuk','d'],['apel',1,'buah','d']],[['roti',3,'lembar','b'],['telur',2,'butir','b'],['susu',1,'gelas','b'],['ayamg',2,'potong','l'],['nasim',1,'piring','l'],['apel',1,'buah','s'],['ayam',150,'g','d'],['brokoli',1,'mangkuk','d'],['nasim',1,'mangkuk','d']]];
 for(let i=0;i<35;i++){const d=addD(td,-i);W.push({id:'w'+i,d,ml:i?1400+((i*53)%13)*90:1500,t:'12:00'});if(i&&i%11==5)continue;const z=i?.8+((i*37)%9)/20:1;V[i%2].forEach((a,j)=>{const fo=FD.find(f=>f.id==a[0]);if(!fo)return;const q=['g','piring','mangkuk'].includes(a[2])?+(a[1]*z).toFixed(1):a[1],c=toG(fo,q,a[2]);L.push({id:d+j,d,m:a[3],t:T[a[3]],fo:fo.id,n:fo.n,q,u:a[2],g:c.g,est:c.est,sn:snap(fo,c.g)})})}
 for(let k=0;k<10;k++)X.push({d:addD(td,-3*k),kg:+(61.5+k*.12).toFixed(1)});for(let k=5;k<60;k++)X.push({d:addD(td,-7*k),kg:+(61.5+k*.06+Math.sin(k)*.4).toFixed(1)});
-const pf={age:28,sex:'f',h:168,w:61.5,act:1.55,g:'keep'};return{u:{name:'',email:'',in:false},pf,tg:calcT(pf,{},CFG0),cfg:JSON.parse(JSON.stringify(CFG0)),fimg:{},rcp:[],del:[],setup:false,logs:[],water:[],wt:[],ex:[],chat:[],cf:[],bk:{last:null,dirty:0,snz:'',since:td},fav:[],tpl:[],tw:{w:null,d:'',s0:null},set:{unit:'m',n1:1,n2:1,n3:0,nB:1,nL:1,nD:1,nW:1,nWk:1,tB:'07:30',tL:'12:30',tD:'18:30',tW:'2',sod:1,pv:1,bkf:7,lang:'id',exEat:0}}}
+const pf={age:28,sex:'f',h:168,w:61.5,act:1.55,g:'keep'};return{u:{name:'',email:'',in:false},pf,tg:calcT(pf,{},CFG0),cfg:JSON.parse(JSON.stringify(CFG0)),fimg:{},rcp:[],del:[],delLog:{logs:[],water:[],ex:[],rcp:[],tpl:[]},setup:false,logs:[],water:[],wt:[],ex:[],chat:[],cf:[],bk:{last:null,dirty:0,snz:'',since:td},fav:[],tpl:[],tw:{w:null,d:'',s0:null},set:{unit:'m',n1:1,n2:1,n3:0,nB:1,nL:1,nD:1,nW:1,nWk:1,tB:'07:30',tL:'12:30',tD:'18:30',tW:'2',sod:1,pv:1,bkf:7,lang:'id',exEat:0}}}
 const FIRST=(()=>{try{return!localStorage.getItem('nt2')}catch(e){return true}})();
 let S;try{S=JSON.parse(localStorage.getItem('nt2'))||init()}catch(e){S=init()}
 S.bk=S.bk||{last:null,dirty:0,snz:'',since:td};S.fav=S.fav||[];S.tpl=S.tpl||[];S.tw=S.tw||{w:null,d:'',s0:null};S.ex=S.ex||[];S.chat=S.chat||[];S.notifDismissed=S.notifDismissed||{};if(S.set.bkf===undefined)S.set.bkf=7;
-S.cfg={...JSON.parse(JSON.stringify(CFG0)),...(S.cfg||{})};S.rcp=S.rcp||[];S.del=S.del||[];S.fimg=S.fimg||{};S.pf.g=S.pf.g||'keep';S.cf=(S.cf||[]).map(f=>({...f,cat:CM[f.cat]||f.cat,st:f.st=='Custom'?'Buatan sendiri':f.st}));S.tg=calcT(S.pf,(S.tg&&S.tg.man)||{},S.cfg);
+S.cfg={...JSON.parse(JSON.stringify(CFG0)),...(S.cfg||{})};S.rcp=S.rcp||[];S.del=S.del||[];S.delLog=S.delLog||{logs:[],water:[],ex:[],rcp:[],tpl:[]};S.fimg=S.fimg||{};S.pf.g=S.pf.g||'keep';S.cf=(S.cf||[]).map(f=>({...f,cat:CM[f.cat]||f.cat,st:f.st=='Custom'?'Buatan sendiri':f.st}));S.tg=calcT(S.pf,(S.tg&&S.tg.man)||{},S.cfg);
+function markDeleted(col,id){if(id===undefined||id===null||id==='')return;S.delLog=S.delLog||{};const arr=Array.isArray(S.delLog[col])?S.delLog[col]:[];const sid=String(id);if(!arr.includes(sid))arr.push(sid);S.delLog[col]=arr.slice(-300);}
 // IndexedDB Persistent Image Store & Storage Engine
 const IDB_NAME='nutritrack_db',IDB_STORE='images';
 let _idb=null;
@@ -548,6 +549,12 @@ function compressThumb(src,cb,maxDim=480,quality=0.72){
 }
 const save=(opts)=>{
   const skipCloud = Boolean(opts && opts.skipCloud);
+  const immediate = Boolean(opts && opts.immediate);
+  const triggerCloud = () => {
+    if(skipCloud) return;
+    if(immediate && typeof pushCloudNow==='function') pushCloudNow();
+    else if(typeof scheduleCloudPushSync==='function') scheduleCloudPushSync(700);
+  };
   try{
     if(S.bk)S.bk.dirty=(S.bk.dirty||0)+1;
     if(S.fimg){
@@ -569,14 +576,14 @@ const save=(opts)=>{
     safeS.fimg=safeFimg;
     localStorage.setItem('nt2',JSON.stringify(safeS));
     if(typeof maybeSyncPushStatusOnSave==='function')maybeSyncPushStatusOnSave();
-    if(!skipCloud && typeof scheduleCloudPushSync==='function')scheduleCloudPushSync(700);
+    triggerCloud();
     return true;
   }catch(e){
     console.warn('localStorage quota reached, saving text data safely',e);
     try{
       const minS={...S,fimg:{}};
       localStorage.setItem('nt2',JSON.stringify(minS));
-      if(!skipCloud && typeof scheduleCloudPushSync==='function')scheduleCloudPushSync(700);
+      triggerCloud();
       return true;
     }catch(e2){
       console.error('Critical storage failure',e2);
@@ -598,9 +605,9 @@ function initStorageEngine(){
       render();
     }
   });
-  save();
+  save({ skipCloud: true });
 }
-let BCM=null,_bcDetector=null,_bcScanning=false,_bcStream=null,_zxLoading=false;let D=td,MD=null,CF=null,NM=null,RC=false,IM=null,XI={txt:'',res:null},XO='',XC=false,DF=null,RD=null,RT='b',DW=0,WP='w',RP={t:'w',a:addD(td,-6),b:td},B=null,MORE=false,WS=false,WK='',WDT=td,WC='',TU='',CPM=null,TWV=null,TWD=null,TWC='',toast='',EX_MODAL=null;
+let BCM=null,_bcDetector=null,_bcScanning=false,_bcStream=null,_zxLoading=false;let D=td,MD=null,CF=null,NM=null,RC=false,IM=null,XI={txt:'',res:null},XO='',XC=false,DF=null,RD=null,CPD=false,RT='b',DW=0,WP='w',RP={t:'w',a:addD(td,-6),b:td},B=null,MORE=false,WS=false,WK='',WDT=td,WC='',TU='',CPM=null,TWV=null,TWD=null,TWC='',toast='',EX_MODAL=null;
 // AIM = AI Food Scan Modal state
 let AIM=null,_aimStream=null;
 // NutriBot Conversational AI state
@@ -1249,6 +1256,7 @@ let CLOUD_UI = (() => {
   };
 })();
 let _cloudPushTimer = null;
+let _cloudPushQueued = false;
 let _lastCloudPullMs = 0;
 let _cloudRefreshPromise = null;
 
@@ -1271,6 +1279,7 @@ function persistCloudMeta() {
 
 function hasMeaningfulLocalData(st) {
   if (!st || typeof st !== 'object') return false;
+  const hasDel = Boolean(st.delLog && typeof st.delLog === 'object' && Object.values(st.delLog).some(a => Array.isArray(a) && a.length > 0));
   return Boolean(
     (st.logs && st.logs.length > 0) ||
     (st.water && st.water.length > 0) ||
@@ -1278,6 +1287,7 @@ function hasMeaningfulLocalData(st) {
     (st.ex && st.ex.length > 0) ||
     (st.cf && st.cf.length > 0) ||
     (st.rcp && st.rcp.length > 0) ||
+    hasDel ||
     st.setup
   );
 }
@@ -1300,6 +1310,14 @@ function normalizeLoadedState(st) {
   out.cf = (Array.isArray(out.cf) ? out.cf : []).map(f => ({ ...f, cat: CM[f.cat] || f.cat, st: f.st == 'Custom' ? 'Buatan sendiri' : f.st }));
   out.rcp = Array.isArray(out.rcp) ? out.rcp : [];
   out.del = Array.isArray(out.del) ? out.del : [];
+  const rawDL = (out.delLog && typeof out.delLog === 'object') ? out.delLog : {};
+  out.delLog = {
+    logs: Array.isArray(rawDL.logs) ? rawDL.logs.map(String).slice(-300) : [],
+    water: Array.isArray(rawDL.water) ? rawDL.water.map(String).slice(-300) : [],
+    ex: Array.isArray(rawDL.ex) ? rawDL.ex.map(String).slice(-300) : [],
+    rcp: Array.isArray(rawDL.rcp) ? rawDL.rcp.map(String).slice(-300) : [],
+    tpl: Array.isArray(rawDL.tpl) ? rawDL.tpl.map(String).slice(-300) : []
+  };
   out.fav = Array.isArray(out.fav) ? out.fav : [];
   out.tpl = Array.isArray(out.tpl) ? out.tpl : [];
   out.fimg = (out.fimg && typeof out.fimg === 'object') ? out.fimg : {};
@@ -1329,6 +1347,21 @@ function mergeCloudAndLocalState(localS, cloudS) {
       mergedFimg[k] = v;
     }
   }
+  const cDL = (cloudS.delLog && typeof cloudS.delLog === 'object') ? cloudS.delLog : {};
+  const lDL = (localS.delLog && typeof localS.delLog === 'object') ? localS.delLog : {};
+  const mergeDL = col => [...new Set([...(Array.isArray(cDL[col]) ? cDL[col] : []), ...(Array.isArray(lDL[col]) ? lDL[col] : [])].map(String))].slice(-300);
+  const mergedDelLog = {
+    logs: mergeDL('logs'),
+    water: mergeDL('water'),
+    ex: mergeDL('ex'),
+    rcp: mergeDL('rcp'),
+    tpl: mergeDL('tpl')
+  };
+  const notDel = col => {
+    const set = new Set(mergedDelLog[col]);
+    return x => !x || x.id === undefined || x.id === null || !set.has(String(x.id));
+  };
+  const mergedDelFoods = [...new Set([...(cloudS.del || []), ...(localS.del || [])])];
   const merged = {
     ...cloudS,
     ...localS,
@@ -1336,16 +1369,17 @@ function mergeCloudAndLocalState(localS, cloudS) {
     pf: { ...(cloudS.pf || {}), ...(localS.pf || {}) },
     cfg: { ...(cloudS.cfg || {}), ...(localS.cfg || {}) },
     set: { ...(cloudS.set || {}), ...(localS.set || {}) },
-    logs: mergeArrayByKey(cloudS.logs, localS.logs, (x, i) => x?.id || ('l_' + i)),
-    water: mergeArrayByKey(cloudS.water, localS.water, (x, i) => x?.id || ('w_' + i)),
-    ex: mergeArrayByKey(cloudS.ex, localS.ex, (x, i) => x?.id || ('e_' + i)),
+    logs: mergeArrayByKey(cloudS.logs, localS.logs, (x, i) => x?.id !== undefined ? String(x.id) : ('l_' + i)).filter(notDel('logs')),
+    water: mergeArrayByKey(cloudS.water, localS.water, (x, i) => x?.id !== undefined ? String(x.id) : ('w_' + i)).filter(notDel('water')),
+    ex: mergeArrayByKey(cloudS.ex, localS.ex, (x, i) => x?.id !== undefined ? String(x.id) : ('e_' + i)).filter(notDel('ex')),
     wt: mergeArrayByKey(cloudS.wt, localS.wt, (x, i) => x?.d || ('wt_' + i)).sort((a, b) => String(a.d || '').localeCompare(String(b.d || ''))),
-    cf: mergeArrayByKey(cloudS.cf, localS.cf, (x, i) => x?.id || ('cf_' + i)),
-    rcp: mergeArrayByKey(cloudS.rcp, localS.rcp, (x, i) => x?.id || ('rcp_' + i)),
-    tpl: mergeArrayByKey(cloudS.tpl, localS.tpl, (x, i) => x?.id || ('tpl_' + i)),
+    cf: mergeArrayByKey(cloudS.cf, localS.cf, (x, i) => x?.id !== undefined ? String(x.id) : ('cf_' + i)),
+    rcp: mergeArrayByKey(cloudS.rcp, localS.rcp, (x, i) => x?.id !== undefined ? String(x.id) : ('rcp_' + i)).filter(notDel('rcp')),
+    tpl: mergeArrayByKey(cloudS.tpl, localS.tpl, (x, i) => x?.id !== undefined ? String(x.id) : ('tpl_' + i)).filter(notDel('tpl')),
     chat: mergeArrayByKey(cloudS.chat, localS.chat, (x, i) => x?.id || ('ch_' + i)).slice(-80),
     fav: [...new Set([...(cloudS.fav || []), ...(localS.fav || [])])],
-    del: [...new Set([...(cloudS.del || []), ...(localS.del || [])])],
+    del: mergedDelFoods,
+    delLog: mergedDelLog,
     ov: { ...(cloudS.ov || {}), ...(localS.ov || {}) },
     mic: { ...(cloudS.mic || {}), ...(localS.mic || {}) },
     fimg: mergedFimg,
@@ -1537,9 +1571,13 @@ function buildCompactStateForCloud(st) {
 async function pushCloudState(opts = {}) {
   const silent = opts.silent !== false;
   if (!CLOUD_SESSION || !CLOUD_SESSION.accessToken) return false;
-  if (CLOUD_UI.syncing && !opts.force) return false;
+  if (CLOUD_UI.syncing) {
+    _cloudPushQueued = true;
+    return false;
+  }
 
   CLOUD_UI.syncing = true;
+  _cloudPushQueued = false;
   CLOUD_UI.err = '';
   if (!silent || (typeof route === 'function' && route() === 'set')) render();
 
@@ -1572,8 +1610,12 @@ async function pushCloudState(opts = {}) {
       CLOUD_UI.configured = true;
       CLOUD_UI.revision = Number(data.revision) || (CLOUD_UI.revision + 1);
       CLOUD_UI.lastSyncAt = data.updatedAt || new Date().toISOString();
-      CLOUD_UI.dirty = false;
+      CLOUD_UI.dirty = _cloudPushQueued;
       persistCloudMeta();
+      if (_cloudPushQueued) {
+        _cloudPushQueued = false;
+        setTimeout(() => pushCloudState({ silent: true }), 50);
+      }
       if (!silent) tst('Seluruh data berhasil disinkronkan ke Cloud! ☁️✅');
       if (!silent || (typeof route === 'function' && route() === 'set')) render();
       return true;
@@ -1644,7 +1686,7 @@ async function pullCloudState(opts = {}) {
     const localHasData = hasMeaningfulLocalData(S);
     let needPushBack = false;
 
-    if (differentUser || !localHasData || (!CLOUD_UI.dirty && cloudRev > CLOUD_UI.revision) || opts.preferCloud) {
+    if (differentUser || (!CLOUD_UI.dirty && (!localHasData || cloudRev > CLOUD_UI.revision)) || opts.preferCloud) {
       // Ambil penuh dari Cloud (perangkat baru, ganti akun, atau Cloud lebih baru)
       const prevFimg = (!differentUser && S && S.fimg) ? { ...S.fimg } : {};
       S = normalizeLoadedState(data.state);
@@ -1696,6 +1738,14 @@ function scheduleCloudPushSync(delayMs = 700) {
     _cloudPushTimer = null;
     pushCloudState({ silent: true });
   }, delayMs);
+}
+
+function pushCloudNow() {
+  if (!CLOUD_SESSION || !CLOUD_SESSION.accessToken) return;
+  CLOUD_UI.dirty = true;
+  persistCloudMeta();
+  if (_cloudPushTimer) { clearTimeout(_cloudPushTimer); _cloudPushTimer = null; }
+  pushCloudState({ silent: true });
 }
 
 async function initCloudSync() {
@@ -3863,6 +3913,7 @@ function vModal(){if(CLOUD_UI&&CLOUD_UI.modalOpen)return vCloudConnectModal();if
 if(DF)return cm(_L('Hapus item makanan?','Delete food item?','Padam item makanan?'),_L('Item dihapus dari Food Database dan tidak muncul lagi saat mencatat makanan. Catatan jurnal yang sudah ada tetap tersimpan.','This item will be removed from the Food Database and will no longer appear when logging. Existing journal entries are kept.','Item akan dipadam daripada Food Database. Rekod jurnal sedia ada kekal disimpan.'),tr('del'),'dfy','dfn');
 if(RD)return cm(_L('Hapus resep?','Delete recipe?','Padam resipi?'),_L('Resep dan menu terkait di Food Database akan dihapus. Catatan jurnal yang sudah ada tetap tersimpan.','The recipe and linked menu item in the Food Database will be deleted. Existing journal entries are kept.','Resipi dan menu berkaitan dalam Food Database akan dipadam. Rekod jurnal sedia ada kekal disimpan.'),tr('del'),'rdy','rdn');
 if(CF)return cm(_L('Hapus catatan makanan?','Delete food entry?','Padam rekod makanan?'),_L('Data yang dihapus tidak dapat dikembalikan.','Deleted data cannot be undone.','Data yang dipadam tidak boleh dikembalikan.'),tr('del'),'cy','cn');
+if(CPD){const prevD=addD(D,-1),cnt=lg(prevD).length;return `<div class="ov" role="dialog" aria-modal="true"><div class="card max-w-sm w-full"><b>${_L('Salin catatan hari sebelumnya?','Copy previous day entries?','Salin rekod hari sebelumnya?')}</b><p class="mu text-sm my-2">${_L(`Menyalin <b>${cnt} catatan makanan</b> dari ${fD(prevD)} ke ${fD(D)}.`,`Copy <b>${cnt} meal ${cnt===1?'entry':'entries'}</b> from ${fD(prevD)} to ${fD(D)}.`,`Menyalin <b>${cnt} rekod makanan</b> dari ${fD(prevD)} ke ${fD(D)}.`)}</p><div class="flex gap-2 justify-end"><button class="gh" data-a="cpdn">${tr('cancel')}</button><button class="btn" data-a="cpdy">${_L('Salin','Copy','Salin')}</button></div></div></div>`;}
 if(RC)return cm(_L('Reset data?','Reset all data?','Tetapkan semula data?'),_L('Seluruh catatan, target, resep, dan pengaturan akan dikosongkan, dan Food Database kembali ke master awal. Akun login tetap. Disarankan mengunduh cadangan terlebih dahulu.','All logs, targets, recipes, and settings will be cleared, and the Food Database will revert to defaults. Your login account stays active. Downloading a backup first is recommended.','Semua rekod, sasaran, resipi dan tetapan akan dikosongkan. Akaun log masuk kekal. Disyorkan memuat turun sandaran terlebih dahulu.'),_L('Reset','Reset','Tetapkan Semula'),'rcy','rcn');
 if(CPM){const c=CPM,mnm=mealName(c.m),tg=`<div class="grid grid-cols-2 gap-2 mt-3"><input class="inp text-left" id="cd" type="date" max="${td}" value="${c.d}" style="height:44px"><select class="inp" id="ctm" style="height:44px">${MEALS.map(m=>`<option value="${m[0]}" ${m[0]==c.tm?'selected':''}>${mealName(m[0])}</option>`).join('')}</select></div>`,err=c.e?`<div class="text-sm mt-2" style="color:var(--P)">${c.e}</div>`:'';
 return`<div class="ov" role="dialog" aria-modal="true"><div class="card w-full max-w-md overflow-auto" style="max-height:calc(100vh - 48px)"><div class="flex justify-between mb-2"><b>${c.t=='copy'?_L('Salin '+mnm,'Copy '+mnm,'Salin '+mnm):c.t=='save'?_L('Simpan sebagai Template','Save as Template','Simpan sebagai Templat'):_L('Pakai Template','Use Template','Guna Templat')}</b><button data-a="cpx" aria-label="${tr('close')}">✕</button></div>${c.t=='copy'?`<p class="mu text-sm">${_L('Salin semua item '+mnm+' pada '+fD(D)+' ke tanggal dan waktu makan tujuan.','Copy all '+mnm+' items from '+fD(D)+' to the target date and meal.','Salin semua item '+mnm+' pada '+fD(D)+' ke tarikh dan waktu makan sasaran.')}</p>${tg}${err}<button class="btn w-full justify-center mt-4" data-a="cmy">${_L('Salin','Copy','Salin')}</button>`:c.t=='save'?`<p class="mu text-sm">${_L('Simpan item '+mnm+' hari ini sebagai template untuk dipakai ulang.','Save today’s '+mnm+' items as a reusable template.','Simpan item '+mnm+' hari ini sebagai templat untuk digunakan semula.')}</p><input class="inp mt-3" id="cn" maxlength="40" placeholder="${_L('Nama template (mis. Sarapan Biasa)','Template name (e.g. Regular Breakfast)','Nama templat (cth. Sarapan Biasa)')}" value="${esc(c.name)}">${err}<button class="btn w-full justify-center mt-4" data-a="stz">${_L('Simpan Template','Save Template','Simpan Templat')}</button>`:`<p class="mu text-sm">${_L('Pilih tujuan, lalu template yang akan dipakai. Nilai gizi sesuai saat template disimpan.','Choose target date & meal, then pick a template to apply.','Pilih sasaran, kemudian pilih templat yang hendak digunakan.')}</p>${tg}${err}<div class="mt-3">${S.tpl.map(t=>{const k=t.items.reduce((a,x)=>a+(x.sn?x.sn.k:0),0);return`<div class="flex items-center gap-2 py-2" style="border-top:1px solid var(--ln)"><div class="flex-1 min-w-0"><b class="text-sm block truncate">${esc(t.name)}</b><span class="mu text-xs">${t.items.length} item · ${n0(k)} ${uK()}</span></div><button class="btn" style="padding:6px 12px" data-a="tpy" data-id="${t.id}">${_L('Pakai','Apply','Guna')}</button><button class="ib dl" data-a="tpd" data-id="${t.id}" aria-label="${tr('del')}">${MS('delete',18)}</button></div>`}).join('')||`<div class="mu text-sm">${_L('Belum ada template.','No templates yet.','Belum ada templat.')}</div>`}</div>`}</div></div>`}
@@ -5685,6 +5736,7 @@ function getActiveModalKey(){
   if(DF)return 'df';
   if(RD)return 'rd';
   if(CF)return 'cf';
+  if(CPD)return 'cpd';
   if(RC)return 'rc';
   if(CPM)return 'cpm';
   if(XC)return 'xc';
@@ -5779,7 +5831,7 @@ else if(a=='notifact'){
 else if(a=='extoggleformula'){EX_SHOW_FORMULA=!EX_SHOW_FORMULA;render();return}
 else if(a=='openex'){const fp=EX_PRESETS.find(p=>p.id==='run_jog')||EX_PRESETS[0];EX_MODAL={id:null,d:D,t:new Date().toTimeString().slice(0,5),preset:fp.id,name:exName(fp),met:fp.met,min:'30',kcal:'',e:''};EX_SHOW_FORMULA=false;render()}
 else if(a=='exedit'){const it=(S.ex||[]).find(x=>x.id==id);if(it){EX_MODAL={id:it.id,d:it.d,t:it.t,preset:it.preset||'custom',name:it.name,met:it.met||5.0,min:String(it.min),kcal:it.kcal?String(it.kcal):'',e:''};EX_SHOW_FORMULA=false;render()}}
-else if(a=='exdel'){S.ex=(S.ex||[]).filter(x=>x.id!=id);save();render();tst(_L('Aktivitas olahraga dihapus','Exercise log deleted','Aktiviti senaman dipadam'))}
+else if(a=='exdel'){markDeleted('ex',id);S.ex=(S.ex||[]).filter(x=>x.id!=id);save({immediate:true});render();tst(_L('Aktivitas olahraga dihapus','Exercise log deleted','Aktiviti senaman dipadam'))}
 else if(a=='exx'){EX_MODAL=null;render()}
 else if(a=='exsave'){const nm=($('#ex-name')||{}).value||EX_MODAL.name||_L('Olahraga','Exercise','Senaman'),mnVal=num(($('#ex-min')||{}).value||EX_MODAL.min),dVal=($('#ex-d')||{}).value||EX_MODAL.d,tVal=($('#ex-t')||{}).value||EX_MODAL.t,cKcal=($('#ex-kcal')||{}).value;if(!nm.trim()){EX_MODAL.e=_L('Nama aktivitas wajib diisi.','Activity name is required.','Nama aktiviti wajib diisi.');render();return}if(!(mnVal>0)||mnVal>720){EX_MODAL.e=_L('Durasi harus antara 1 dan 720 menit.','Duration must be between 1 and 720 minutes.','Tempoh mesti antara 1 hingga 720 minit.');render();return}if(!dVal||dVal>td){EX_MODAL.e=_L('Tanggal tidak valid (tidak boleh melewati hari ini).','Invalid date (cannot be in the future).','Tarikh tidak sah (tidak boleh melebihi hari ini).');render();return}const fKcal=(cKcal&&num(cKcal)>=0)?Math.round(num(cKcal)):calcExBurned(EX_MODAL.met,mnVal),o={id:EX_MODAL.id||('ex_'+Date.now()),d:dVal,t:tVal||'12:00',name:nm.trim(),preset:EX_MODAL.preset,met:EX_MODAL.met,min:Math.round(mnVal),kcal:fKcal};S.ex=S.ex||[];if(EX_MODAL.id){const idx=S.ex.findIndex(x=>x.id==EX_MODAL.id);if(idx>=0)S.ex[idx]=o;else S.ex.push(o)}else S.ex.push(o);EX_MODAL=null;save();render();tst(_L('Aktivitas olahraga disimpan (🔥 '+fKcal+' kkal)','Exercise saved (🔥 '+fKcal+' kcal)','Aktiviti senaman disimpan (🔥 '+fKcal+' kkal)'));return}
 else if(a=='setmood'){if(MD){MD.mood=(MD.mood===v)?'':v;render()}}
@@ -5791,7 +5843,7 @@ else if(a=='mtb'){MD.tab=v;MD.mode=v=='man'?'man':'db';MD.e=''}
 else if(a=='pick'){MD.fo=id;MD.u=Object.keys(fOf(id).s)[0]||'g';MD.n='1';MD.gx='';MD.p100=null;MD.fresh=false;calcLd();return}
 else if(a=='edit'){const l=S.logs.find(z=>z.id==id);if(l.man){openM({id:l.id,mode:'man',m:l.m,t:l.t,d:l.d,mood:l.mood||'',mn:{n:l.n,lb:l.lb||'',...Object.fromEntries(['k','p','c','f','fi','su','na'].map(k=>[k,String(Math.round((l.sn[k]||0)*100)/100)]))}})}else{const p=l.p100||(l.g>0?Object.fromEntries(Object.entries(l.sn).map(([k,v])=>[k,v/l.g*100])):null);openM({id:l.id,m:l.m,fo:l.fo,name:l.n,n:String(l.q),u:l.u,t:l.t,d:l.d,mood:l.mood||'',gram:l.g,gx:l.ov?String(Math.round(l.g*10)/10):'',p100:p,m100:l.m100||null,ab:l.ab||null})}}
 else if(a=='del')CF=id;else if(a=='cn')CF=null;
-else if(a=='cy'){S.logs=S.logs.filter(l=>l.id!=CF);CF=null;save();tst('Catatan dihapus')}
+else if(a=='cy'){markDeleted('logs',CF);S.logs=S.logs.filter(l=>l.id!=CF);CF=null;save({immediate:true});tst(_L('Catatan dihapus','Entry deleted','Rekod dipadam'))}
 else if(a=='ok'){if(okDb())return}
 else if(a=='okm'){const mn=MD.mn,v=k=>mn[k].trim()===''?0:num(mn[k]),V={k:v('k'),p:v('p'),c:v('c'),f:v('f'),fi:v('fi'),su:v('su'),na:v('na')};
 if(!mn.n.trim())MD.e='Nama makanan wajib diisi.';else if(mn.k.trim()==='')MD.e='Isi kalori (angka 0 atau lebih).';else if(Object.values(V).some(x=>!Number.isFinite(x)||x<0))MD.e='Nilai nutrisi harus berupa angka 0 atau lebih.';else if(V.k>5000)MD.e='Kalori terlalu besar (maks 5.000 kkal per catatan).';else if(!MD.d||MD.d>td)MD.e='Tanggal tidak valid (tidak boleh melewati hari ini).';else if(!MD.t)MD.e='Pilih waktu makan.';
@@ -5803,7 +5855,7 @@ else if(a=='goday'){if(v){D=v>td?td:v;go('journal');return}}
 else if(a=='w'){S.water.push({id:'n'+Date.now(),d:D,ml:+v,t:new Date().toTimeString().slice(0,5)});save()}
 else if(a=='rt')RP.t=v;
 else if(a=='hw'){const v=num($('#hq').value),t=$('#ht').value;if(!(v>0)){tst('Masukkan jumlah air lebih dari 0 ml');return}if(v>5000){tst('Jumlah terlalu besar (maksimal 5.000 ml per input)');return}S.water.push({id:'n'+Date.now(),d:D,ml:Math.round(v),t:t||new Date().toTimeString().slice(0,5)});save();tst('Hidrasi ditambahkan');return}
-else if(a=='hd'){S.water=S.water.filter(x=>String(x.id)!=id);save()}
+else if(a=='hd'){markDeleted('water',id);S.water=S.water.filter(x=>String(x.id)!=id);save({immediate:true})}
 else if(a=='dw')DW=+v;
 else if(a=='wp')WP=v;
 else if(a=='ga'){go('journal');openM({m:'b'})}
@@ -5824,7 +5876,7 @@ else if(a=='bksh'){shareBk();return}
 else if(a=='qt')MD.qt=v;
 else if(a=='fv'){const i=S.fav.indexOf(id);if(i>=0)S.fav.splice(i,1);else S.fav.push(id);save()}
 else if(a=='qk'){const f=fOf(id);if(!f)return;MD.fo=id;MD.u=b.dataset.u;MD.n=String(b.dataset.q);MD.gx='';MD.p100=null;MD.fresh=false;MD.e='';MD.okk=false;const nm=f.n;if(okDb()){tst('Ditambahkan: '+nm,S.logs[S.logs.length-1].id);return}}
-else if(a=='undo'){S.logs=S.logs.filter(l=>l.id!=TU);TU='';toast='';save();tst('Dibatalkan');return}
+else if(a=='undo'){markDeleted('logs',TU);S.logs=S.logs.filter(l=>l.id!=TU);TU='';toast='';save({immediate:true});tst(_L('Dibatalkan','Undone','Dibatalkan'));return}
 else if(a=='cm')CPM={t:'copy',m:b.dataset.m,d:D,tm:b.dataset.m,okk:false,e:''};
 else if(a=='st')CPM={t:'save',m:b.dataset.m,name:'',e:''};
 else if(a=='tp')CPM={t:'apply',m:b.dataset.m,d:D,tm:b.dataset.m,e:''};
@@ -5832,7 +5884,7 @@ else if(a=='cpx')CPM=null;
 else if(a=='cmy'){const src=lg(D).filter(l=>l.m==CPM.m);if(!src.length)CPM.e='Tidak ada item untuk disalin.';else if(!CPM.d||CPM.d>td)CPM.e='Tanggal tujuan tidak valid (tidak boleh melewati hari ini).';else if(CPM.d==D&&CPM.tm==CPM.m&&!CPM.okk){CPM.okk=true;CPM.e='Tujuan sama dengan sumber, item akan terduplikasi. Tekan Salin sekali lagi untuk melanjutkan.'}else{src.forEach((l,j)=>S.logs.push({...JSON.parse(JSON.stringify(l)),id:'n'+Date.now()+'_'+j,d:CPM.d,m:CPM.tm}));const n=src.length;CPM=null;save();tst(n+' item disalin');return}}
 else if(a=='stz'){const src=lg(D).filter(l=>l.m==CPM.m),nm=(CPM.name||'').trim();if(!nm)CPM.e='Nama template wajib diisi.';else if(nm.length>40)CPM.e='Nama template maksimal 40 karakter.';else if(S.tpl.some(t=>t.name.toLowerCase()==nm.toLowerCase()))CPM.e='Nama template sudah dipakai.';else if(!src.length)CPM.e='Tidak ada item untuk disimpan.';else if(src.length>30)CPM.e='Maksimal 30 item per template.';else{S.tpl.push({id:'t'+Date.now(),name:nm,items:src.map(l=>{const c=JSON.parse(JSON.stringify(l));delete c.id;delete c.d;delete c.m;delete c.t;return c})});CPM=null;save();tst('Template "'+nm+'" disimpan');return}}
 else if(a=='tpy'){const t=S.tpl.find(z=>z.id==id);if(!t)return;if(!CPM.d||CPM.d>td)CPM.e='Tanggal tujuan tidak valid (tidak boleh melewati hari ini).';else{const now=new Date().toTimeString().slice(0,5);t.items.forEach((it,j)=>S.logs.push({...JSON.parse(JSON.stringify(it)),id:'n'+Date.now()+'_'+j,d:CPM.d,m:CPM.tm,t:now}));const n=t.items.length;CPM=null;save();tst(n+' item dari template ditambahkan');return}}
-else if(a=='tpd'){S.tpl=S.tpl.filter(z=>z.id!=id);save();tst('Template dihapus');return}
+else if(a=='tpd'){markDeleted('tpl',id);S.tpl=S.tpl.filter(z=>z.id!=id);save({immediate:true});tst(_L('Template dihapus','Template deleted','Templat dipadam'));return}
 else if(a=='xmst'){expMaster();return}
 else if(a=='xe'){expBk();return}
 else if(a=='xc'){const tx=mkBackup();let okc=false;try{navigator.clipboard.writeText(tx);okc=true}catch(e){}if(okc)markBk();XO=tx;tst(okc?'Teks cadangan disalin':'Salin teks cadangan di bawah secara manual');return}
@@ -5932,9 +5984,9 @@ else if(a=='rtb')RT=v;
 else if(a=='re'){const r=S.rcp.find(x=>x.id==id);if(r){B={n:r.n,img:S.fimg[r.fid]||'',r:r.r.map(x=>[x[0],(Number.isFinite(num(x[1]))&&num(x[1])>0)?num(x[1]):100,x[2]||'g']),eid:r.id};RT='b'}}
 else if(a=='rnew'){B=null}
 else if(a=='rd')RD=id;else if(a=='rdn')RD=null;
-else if(a=='rdy'){const r=S.rcp.find(x=>x.id==RD);if(r){S.del.push(r.fid);S.rcp=S.rcp.filter(x=>x.id!=RD)}RD=null;save();tst('Resep dihapus');return}
+else if(a=='rdy'){const r=S.rcp.find(x=>x.id==RD);if(r){S.del.push(r.fid);markDeleted('rcp',RD);S.rcp=S.rcp.filter(x=>x.id!=RD)}RD=null;save({immediate:true});tst(_L('Resep dihapus','Recipe deleted','Resipi dipadam'));return}
 else if(a=='fd')DF=id;else if(a=='dfn')DF=null;
-else if(a=='dfy'){S.del.push(DF);if(S.fimg&&S.fimg[DF]){delete S.fimg[DF];if(typeof idbDeleteImage==='function')idbDeleteImage(DF)}DF=null;save();if(route().startsWith('food/'))go('foods');tst('Item makanan dihapus');return}
+else if(a=='dfy'){S.del.push(DF);if(S.fimg&&S.fimg[DF]){delete S.fimg[DF];if(typeof idbDeleteImage==='function')idbDeleteImage(DF)}DF=null;save({immediate:true});if(route().startsWith('food/'))go('foods');tst(_L('Item makanan dihapus','Food item deleted','Item makanan dipadam'));return}
 else if(a=='gl'){S.pf.g=v;recalc()}
 else if(a=='gs'){S.setup=true;recalc();save();tst('Target disimpan');return}
 else if(a=='auto'){S.tg=calcT(S.pf,{},S.cfg);save()}
@@ -5946,7 +5998,9 @@ WC='';S.wt=S.wt.filter(x=>x.d!=d);S.wt.push({d,kg:k});const last=[...S.wt].sort(
 if(last.d==d){const old=S.pf.w;S.pf.w=last.kg;recalc();m='Berat badan saat ini menjadi '+r1(last.kg)+' kg ('+(old!=last.kg?'dari '+r1(old)+' kg; ':'')+'Profile dan target dihitung ulang)'}else m='Data disimpan. Berat badan saat ini tetap '+r1(last.kg)+' kg karena ada data yang lebih baru';
 WS=false;WK='';save();tst(m);return}
 else if(a=='sd')D=v;
-else if(a=='cpd'){const sr=lg(addD(D,-1));if(!sr.length){tst('Tidak ada catatan di hari sebelumnya');return}sr.forEach((l,j)=>S.logs.push({...l,id:'n'+Date.now()+j,d:D}));save();tst('Catatan hari sebelumnya disalin');return}
+else if(a=='cpd'){const sr=lg(addD(D,-1));if(!sr.length){tst(_L('Tidak ada catatan di hari sebelumnya','No entries on the previous day','Tiada rekod pada hari sebelumnya'));return}CPD=true;render();return}
+else if(a=='cpdn'){CPD=false;render();return}
+else if(a=='cpdy'){const sr=lg(addD(D,-1));CPD=false;if(!sr.length){render();return}sr.forEach((l,j)=>S.logs.push({...l,id:'n'+Date.now()+j,d:D}));save();tst(_L('Catatan hari sebelumnya disalin','Previous day entries copied','Rekod hari sebelumnya disalin'));return}
 else if(a=='qs'){openBcScan();return}
 else if(a=='qai'){openAimScan('food');return}
 else if(a=='qailabel'){openAimScan('label');return}
@@ -6267,6 +6321,12 @@ document.addEventListener('visibilitychange',()=>{
       if(CLOUD_UI.dirty) pushCloudState({silent:true});
       else if((Date.now()-_lastCloudPullMs)>12000) pullCloudState({silent:true});
     }
+  }
+});
+window.addEventListener('pagehide',()=>{
+  if(CLOUD_SESSION&&CLOUD_SESSION.accessToken&&S.u.in&&CLOUD_UI.dirty){
+    if(_cloudPushTimer){clearTimeout(_cloudPushTimer);_cloudPushTimer=null;}
+    pushCloudState({silent:true});
   }
 });
 window.addEventListener('online',()=>{if(CLOUD_SESSION&&CLOUD_SESSION.accessToken&&S.u.in){if(CLOUD_UI.dirty)pushCloudState({silent:true});else pullCloudState({silent:true})}});

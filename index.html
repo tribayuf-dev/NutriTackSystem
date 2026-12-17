@@ -524,11 +524,44 @@ async function idbGetAllImages(){
       const req=store.openCursor(),res={};
       req.onsuccess=e=>{
         const c=e.target.result;
-        if(c){res[c.key]=c.value;c.continue()}
+        if(c){if(!String(c.key).startsWith('__meta_'))res[c.key]=c.value;c.continue()}
         else resolve(res);
       };
       req.onerror=()=>resolve({});
     }catch(e){resolve({})}
+  });
+}
+async function idbSetMeta(k,val){
+  const db=await getIDB();if(!db)return false;
+  return new Promise(resolve=>{
+    try{
+      const tx=db.transaction(IDB_STORE,'readwrite');
+      tx.objectStore(IDB_STORE).put(val,'__meta_'+k);
+      tx.oncomplete=()=>resolve(true);
+      tx.onerror=()=>resolve(false);
+    }catch(e){resolve(false)}
+  });
+}
+async function idbGetMeta(k){
+  const db=await getIDB();if(!db)return null;
+  return new Promise(resolve=>{
+    try{
+      const tx=db.transaction(IDB_STORE,'readonly');
+      const req=tx.objectStore(IDB_STORE).get('__meta_'+k);
+      req.onsuccess=()=>resolve(req.result!==undefined?req.result:null);
+      req.onerror=()=>resolve(null);
+    }catch(e){resolve(null)}
+  });
+}
+async function idbDelMeta(k){
+  const db=await getIDB();if(!db)return false;
+  return new Promise(resolve=>{
+    try{
+      const tx=db.transaction(IDB_STORE,'readwrite');
+      tx.objectStore(IDB_STORE).delete('__meta_'+k);
+      tx.oncomplete=()=>resolve(true);
+      tx.onerror=()=>resolve(false);
+    }catch(e){resolve(false)}
   });
 }
 async function idbDeleteImage(id){
@@ -567,6 +600,10 @@ const save=(opts)=>{
   const forceOverwrite = Boolean(opts && opts.forceOverwrite);
   const triggerCloud = () => {
     if(skipCloud) return;
+    if(typeof CLOUD_UI!=='undefined'){
+      CLOUD_UI.dirty = true;
+      if(typeof persistCloudMeta==='function') persistCloudMeta();
+    }
     if(immediate && typeof pushCloudNow==='function') pushCloudNow({ forceOverwrite });
     else if(typeof scheduleCloudPushSync==='function') scheduleCloudPushSync(250);
   };
@@ -970,8 +1007,58 @@ function mkMaster(){const d={fimg:S.fimg,mic:S.mic||{}},foods=all().filter(f=>!F
 async function expMaster(){const tx=mkMaster(),r=await saveFile('food-master.json',tx);if(r=='ok'){tst('food-master.json siap disimpan');return}if(r=='declined')return;try{await navigator.clipboard.writeText(tx);tst('Unduhan gagal; isi master disalin ke clipboard. Simpan sebagai food-master.json.')}catch(e){tst('Gagal menyimpan master data.')}}
 function applyItems(use){S.mic=S.mic||{};S.ov=S.ov||{};let a=0,b=0;use.forEach((x,j)=>{const{mic,img,rep,d,...f}=x;let id;if(rep){id=rep;const i=S.cf.findIndex(z=>z.id==rep);if(i>=0)S.cf[i]={...S.cf[i],...f,...(d?{d}:{}),v:(S.cf[i].v||1)+1};else S.ov[rep]={...(S.ov[rep]||{}),...f,...(d?{d}:{}),v:((S.ov[rep]||{}).v||(fOf(rep)&&fOf(rep).v)||1)+1};b++}else{id='c'+Date.now()+'_'+j;S.cf.push({id,...f,d:d||null,v:1});a++}if(img)S.fimg[id]=img;if(mic)S.mic[id]=mic});return[a,b]}
 async function seedMaster(){try{const r=await fetch('food-master.json',{cache:'no-store'});if(!r.ok)return;const t=await r.text(),j=JSON.parse(t),res=parseImp('json',t);if(res.fatal)return;applyItems(res.ok);(j.dihapus||[]).forEach(id=>{if(FD.some(x=>x.id==id)&&!S.del.includes(id))S.del.push(id)});save();render()}catch(e){}}
-function vBk(){const r=XI.res,c=(l,v)=>`<div class="card" style="padding:10px;background:var(--tk)"><div class="mu text-xs">${l}</div><b class="text-lg">${v}</b></div>`;
-return`<div class="pt-3 mt-3" style="border-top:1px solid var(--ln)"><b>${_L('Cadangan & Pemulihan Data','Backup & Restore Data','Sandaran & Pemulihan Data')}</b><p class="mu text-xs mt-1 mb-3">${_L('Simpan seluruh catatan makanan, air, berat badan, target, menu pribadi, resep, dan pengaturan sebagai berkas cadangan atau pulihkan dari berkas sebelumnya.','Save all meal logs, water, weight, targets, custom foods, recipes, and settings as a backup file or restore from a previous backup.','Simpan semua catatan makanan, air, berat, sasaran, menu peribadi, resipi dan tetapan sebagai fail sandaran.')}</p>${bkCtl()}<div class="grid md:grid-cols-2 gap-6"><div><div class="font-semibold text-sm mb-2">${_L('Simpan Cadangan','Save Backup','Simpan Sandaran')}</div><div class="flex flex-wrap gap-2"><button class="btn" data-a="xe">${MS('download',18)} ${_L('Unduh Cadangan','Download Backup','Muat Turun Sandaran')}</button><button class="gh" data-a="xc">${_L('Salin Teks Cadangan','Copy Backup Text','Salin Teks Sandaran')}</button><button class="gh" data-a="bksh">${_L('Bagikan…','Share…','Kongsi…')}</button></div><p class="mu text-xs mt-2">${_L(`Data saat ini: ${n0(S.logs.length)} catatan makanan, ${n0(S.water.length)} input air, ${n0(S.wt.length)} data berat, ${n0(S.cf.length)} makanan pribadi, ${n0(S.rcp.length)} resep, ${n0(Object.keys(S.fimg).length)} foto.`,`Current data: ${n0(S.logs.length)} meal logs, ${n0(S.water.length)} water logs, ${n0(S.wt.length)} weight logs, ${n0(S.cf.length)} custom foods, ${n0(S.rcp.length)} recipes, ${n0(Object.keys(S.fimg).length)} photos.`,`Data semasa: ${n0(S.logs.length)} catatan makanan, ${n0(S.water.length)} air, ${n0(S.wt.length)} berat, ${n0(S.cf.length)} makanan peribadi, ${n0(S.rcp.length)} resipi, ${n0(Object.keys(S.fimg).length)} foto.`)}</p>${XO?`<textarea class="inp text-xs mt-2" rows="4" readonly id="xo">${esc(XO)}</textarea>`:''}</div>
+function getPreSyncSnapshot(){
+  try{
+    const raw=localStorage.getItem('nt2_pre_sync_backup');
+    if(!raw)return null;
+    const j=JSON.parse(raw);
+    return (j&&j.data&&Array.isArray(j.data.logs))?j:null;
+  }catch(_){return null}
+}
+function savePreSyncSnapshot(){
+  if(!S||!hasMeaningfulLocalData(S))return false;
+  try{
+    const existing=getPreSyncSnapshot();
+    const curCount=(S.logs||[]).length;
+    if(existing&&existing.counts&&existing.counts.logs>0&&curCount===0)return false;
+    const snapObj={
+      savedAt:new Date().toISOString(),
+      email:(S.u&&S.u.email)||'',
+      counts:{logs:curCount,water:(S.water||[]).length,wt:(S.wt||[]).length,cf:(S.cf||[]).length,rcp:(S.rcp||[]).length},
+      data:typeof buildCompactStateForCloud==='function'?buildCompactStateForCloud(S):{...S,fimg:{}}
+    };
+    try{
+      localStorage.setItem('nt2_pre_sync_backup',JSON.stringify(snapObj));
+    }catch(_){
+      snapObj.data={...snapObj.data,fimg:{},chat:[]};
+      localStorage.setItem('nt2_pre_sync_backup',JSON.stringify(snapObj));
+    }
+    return true;
+  }catch(_){return false}
+}
+function restorePreSyncSnapshot(mode){
+  const snapObj=getPreSyncSnapshot();
+  if(!snapObj||!snapObj.data)return false;
+  if(mode==='rep'){
+    const u0=S.u;
+    S=normalizeLoadedState(snapObj.data);
+    if(u0&&u0.ph)S.u.ph=u0.ph;
+    S.u.in=true;
+    save({immediate:true});
+    render();
+    tst(_L('Snapshot otomatis dipulihkan penuh!','Auto-snapshot restored!','Snapshot automatik dipulihkan!'));
+  }else{
+    S=mergeCloudAndLocalState(snapObj.data,S,{preferCloudOnConflict:false});
+    S.u.in=true;
+    save({immediate:true});
+    render();
+    tst(_L('Data snapshot berhasil digabungkan kembali!','Snapshot data merged back!','Data snapshot berjaya digabungkan semula!'));
+  }
+  return true;
+}
+function vBk(){const r=XI.res,ps=getPreSyncSnapshot(),c=(l,v)=>`<div class="card" style="padding:10px;background:var(--tk)"><div class="mu text-xs">${l}</div><b class="text-lg">${v}</b></div>`;
+const preBkBox=ps?`<div class="card mb-4" style="background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.28);padding:14px"><div class="flex items-start justify-between gap-2 flex-wrap"><div><b class="text-sm pr">🛡️ ${_L('Snapshot Pengaman Otomatis Tersedia','Automatic Safety Snapshot Available','Snapshot Keselamatan Automatik Tersedia')}</b><div class="mu text-xs mt-0.5">${_L('Disimpan sebelum sinkronisasi terakhir','Saved before last sync','Disimpan sebelum segerak terakhir')}: <b>${new Date(ps.savedAt).toLocaleString(curLoc())}</b> · ${n0(ps.counts.logs)} ${_L('makan','meals','makan')}, ${n0(ps.counts.water)} ${_L('air','water','air')}, ${n0(ps.counts.wt)} ${_L('berat','weight','berat')}</div></div><div class="flex gap-2 flex-wrap"><button class="btn text-xs py-1.5 px-3" data-a="prebkmrg">${_L('Gabungkan Snapshot','Merge Snapshot','Gabungkan Snapshot')}</button><button class="gh text-xs py-1.5 px-3" data-a="prebkrep">${_L('Pulihkan Penuh','Full Restore','Pulih Penuh')}</button></div></div></div>`:'';
+return`<div class="pt-3 mt-3" style="border-top:1px solid var(--ln)"><b>${_L('Cadangan & Pemulihan Data','Backup & Restore Data','Sandaran & Pemulihan Data')}</b><p class="mu text-xs mt-1 mb-3">${_L('Simpan seluruh catatan makanan, air, berat badan, target, menu pribadi, resep, dan pengaturan sebagai berkas cadangan atau pulihkan dari berkas sebelumnya.','Save all meal logs, water, weight, targets, custom foods, recipes, and settings as a backup file or restore from a previous backup.','Simpan semua catatan makanan, air, berat, sasaran, menu peribadi, resipi dan tetapan sebagai fail sandaran.')}</p>${bkCtl()}${preBkBox}<div class="grid md:grid-cols-2 gap-6"><div><div class="font-semibold text-sm mb-2">${_L('Simpan Cadangan','Save Backup','Simpan Sandaran')}</div><div class="flex flex-wrap gap-2"><button class="btn" data-a="xe">${MS('download',18)} ${_L('Unduh Cadangan','Download Backup','Muat Turun Sandaran')}</button><button class="gh" data-a="xc">${_L('Salin Teks Cadangan','Copy Backup Text','Salin Teks Sandaran')}</button><button class="gh" data-a="bksh">${_L('Bagikan…','Share…','Kongsi…')}</button></div><p class="mu text-xs mt-2">${_L(`Data saat ini: ${n0(S.logs.length)} catatan makanan, ${n0(S.water.length)} input air, ${n0(S.wt.length)} data berat, ${n0(S.cf.length)} makanan pribadi, ${n0(S.rcp.length)} resep, ${n0(Object.keys(S.fimg).length)} foto.`,`Current data: ${n0(S.logs.length)} meal logs, ${n0(S.water.length)} water logs, ${n0(S.wt.length)} weight logs, ${n0(S.cf.length)} custom foods, ${n0(S.rcp.length)} recipes, ${n0(Object.keys(S.fimg).length)} photos.`,`Data semasa: ${n0(S.logs.length)} catatan makanan, ${n0(S.water.length)} air, ${n0(S.wt.length)} berat, ${n0(S.cf.length)} makanan peribadi, ${n0(S.rcp.length)} resipi, ${n0(Object.keys(S.fimg).length)} foto.`)}</p>${XO?`<textarea class="inp text-xs mt-2" rows="4" readonly id="xo">${esc(XO)}</textarea>`:''}</div>
 <div><div class="font-semibold text-sm mb-2">${_L('Pulihkan Data','Restore Data','Pulihkan Data')}</div><label class="gh cursor-pointer inline-block mb-2">${_L('Pilih Berkas Cadangan','Choose Backup File','Pilih Fail Sandaran')}<input type="file" id="xif" accept=".json,.txt,application/json" style="display:none"></label><textarea class="inp text-xs" rows="3" data-i="xi-txt" placeholder="${_L('atau tempel isi berkas cadangan di sini','or paste backup contents here','atau tampal isi fail sandaran di sini')}">${esc(XI.txt)}</textarea><button class="gh mt-2" data-a="xp">${_L('Periksa Cadangan','Validate Backup','Semak Sandaran')}</button>${r?(r.fatal?`<div class="text-sm mt-3" style="color:var(--P)">${esc(r.fatal)}</div>`:`<div class="mt-3"><div class="mu text-xs mb-2">${_L('Diekspor','Exported','Dieksport')}: ${r.when?new Date(r.when).toLocaleString(curLoc()):_L('tidak diketahui','unknown','tidak diketahui')}</div><div class="grid grid-cols-3 gap-2">${c(_L('Catatan makanan','Meal logs','Catatan makanan'),n0(r.c.logs))}${c(tr('weight'),n0(r.c.wt))}${c(_L('Menu pribadi','Custom foods','Menu peribadi'),n0(r.c.cf))}${c(tr('rec'),n0(r.c.rcp))}${c(_L('Input air','Water logs','Catatan air'),n0(r.c.water))}${c(_L('Foto','Photos','Foto'),n0(r.c.img))}</div>${r.bad?`<div class="text-xs mt-2" style="color:var(--C)">${r.bad} ${_L('entri tidak valid akan diabaikan.','invalid entries will be skipped.','entri tidak sah akan dilangkau.')}</div>`:''}<div class="flex flex-wrap gap-2 mt-3"><button class="btn" data-a="xm">${_L('Gabungkan dengan Data Saat Ini','Merge with Current Data','Gabungkan dengan Data Semasa')}</button><button class="btn" style="background:var(--C);color:#1d1200" data-a="xr">${_L('Timpa Semua Data','Replace All Data','Ganti Semua Data')}</button></div><p class="mu text-xs mt-2">${_L('<b>Gabungkan</b>: menambahkan data yang belum ada. <b>Timpa Semua</b>: mengganti seluruh data saat ini dengan cadangan.','<b>Merge</b>: adds missing records only. <b>Replace All</b>: overwrites all current data with this backup.','<b>Gabungkan</b>: menambah data baharu sahaja. <b>Ganti Semua</b>: menggantikan semua data semasa dengan sandaran.')}</p></div>`):''}</div></div></div>`}
 let SET_ADV_OPEN=false;
 function set(){const s=S.set,c=S.cfg,perm=('Notification' in window)?Notification.permission:'unsupported',nB=s.nB!==undefined?s.nB:(s.n1!==undefined?s.n1:1),nL=s.nL!==undefined?s.nL:(s.n1!==undefined?s.n1:1),nD=s.nD!==undefined?s.nD:(s.n1!==undefined?s.n1:1),nW=s.nW!==undefined?s.nW:(s.n2!==undefined?s.n2:1),tg=(k,l)=>`<label class="flex justify-between items-center py-2"><span>${l}</span><input type="checkbox" data-i="s-${k}" ${s[k]?'checked':''} style="width:20px;height:20px;accent-color:var(--pc)"></label>`,cf=(k,l,v,u)=>`<label class="text-sm font-semibold">${l} (${u})<input class="inp mt-1" type="number" step="any" min="0" data-i="${k}" value="${v}"></label>`,csv='tanggal,waktu_makan,jam,makanan,jumlah,satuan,gram,kkal,protein,karbohidrat,lemak\n'+S.logs.map(l=>[l.d,l.m,l.t,l.n,l.q,l.u,r0(l.g),r0(l.sn.k),r1(l.sn.p),r1(l.sn.c),r1(l.sn.f)].join(',')).join('\n');
@@ -1213,12 +1300,18 @@ function login(){
   <button class="btn w-full justify-center mt-4" data-a="li" ${CLOUD_UI.authBusy?'disabled':''}>${CLOUD_UI.authBusy?'Processing…':(isCloud?(isSignup?'Sign Up & Continue':'Login'):(first?'Create Account & Continue':'Login'))}</button>
   <p class="mu text-xs mt-3">${isCloud ? (isSignup ? 'Your personal profile is saved automatically — once signed in, just choose your Goal & daily targets.' : 'Sign in with your account to access and sync all your data on this device.') : ((first?'First-time sign in creates your local account & profile (min. 8-character password). ':'') + 'Data is stored locally in this browser.')}</p></div>${FT}</div>`}
 const sb=()=>`<div class="card mb-4 flex items-center gap-3 cursor-pointer" style="background:var(--tk);border:1px solid rgba(16,185,129,0.28)" data-a="go" data-r="goals">${MS('tune',22,'color:var(--pr)')}<div class="flex-1 min-w-0"><b class="text-sm">${S.pfFilled?_L('Profil Anda sudah siap! Atur Goal & Target','Your profile is ready! Set your Goal & Targets','Profil anda sudah sedia! Tetapkan Matlamat & Sasaran'):_L('Lengkapi profil dan Goal Anda','Complete your profile & goal','Lengkapkan profil dan matlamat anda')}</b><div class="mu text-xs">${S.pfFilled?_L('Data tubuh sudah terisi saat daftar. Tinggal pilih Goal (Turun/Jaga/Naik BB) & simpan target harian Anda.','Your body data was saved at sign up. Just choose your Goal & save your daily targets.','Data tubuh sudah diisi semasa daftar. Hanya pilih Matlamat & simpan sasaran harian anda.'):_L('Isi data di Goals & Targets agar target kalori dan nutrisi dihitung sesuai Anda.','Fill in Goals & Targets so your daily calorie and nutrition goals match your profile.','Isi maklumat di Matlamat & Sasaran supaya sasaran kalori dan nutrisi dikira untuk anda.')}</div></div><span class="pr text-xs font-bold shrink-0">${_L('Atur →','Set →','Tetap →')}</span></div>`;
-const cloudExpiredBanner=()=>`<div class="card mb-4 flex items-center gap-3 cursor-pointer" style="background:var(--err-bg);border:1px solid var(--err-bd)" data-a="cloudconnectopen">${MS('cloud_off',22,'color:var(--err-tx)')}<div class="flex-1 min-w-0"><b class="text-sm" style="color:var(--err-tx)">${_L('Sesi Sinkronisasi Cloud Berakhir','Cloud Sync Session Expired','Sesi Segerak Cloud Tamat')}</b><div class="text-xs" style="color:var(--tx);opacity:.85">${_L('Data Anda tetap aman di perangkat ini. Ketuk untuk login ulang agar catatan terus tersinkron ke semua perangkat.','Your data is still safe on this device. Tap to sign in again so entries continue syncing across devices.','Data anda kekal selamat di peranti ini. Ketik untuk log masuk semula agar rekod terus disegerakkan.')}</div></div><span class="text-xs font-bold shrink-0" style="color:var(--err-tx)">${_L('Hubungkan →','Reconnect →','Sambung →')}</span></div>`;
+const cloudExpiredBanner=()=>{
+  const exp=Boolean(CLOUD_UI.sessionExpired);
+  const bg=exp?'var(--err-bg)':'rgba(245,158,11,0.12)';
+  const bd=exp?'var(--err-bd)':'rgba(245,158,11,0.35)';
+  const tx=exp?'var(--err-tx)':'var(--warn-tx)';
+  return `<div class="card mb-4 flex items-center gap-3 cursor-pointer" style="background:${bg};border:1px solid ${bd}" data-a="cloudconnectopen">${MS(exp?'cloud_off':'link_off',22,'color:'+tx)}<div class="flex-1 min-w-0"><b class="text-sm" style="color:${tx}">${exp?_L('Sesi Sinkronisasi Cloud Berakhir','Cloud Sync Session Expired','Sesi Segerak Cloud Tamat'):_L('Sinkronisasi Akun Belum Terhubung','Account Sync Not Connected','Segerak Akaun Belum Disambungkan')}</b><div class="text-xs" style="color:var(--tx);opacity:.85">${exp?_L('Data Anda tetap aman di perangkat ini. Ketuk untuk login ulang agar catatan terus tersinkron ke semua perangkat.','Your data is still safe on this device. Tap to sign in again so entries continue syncing across devices.','Data anda kekal selamat di peranti ini. Ketik untuk log masuk semula agar rekod terus disegerakkan.'):_L('Catatan saat ini hanya tersimpan di perangkat ini. Ketuk untuk hubungkan akun agar sinkron otomatis ke semua perangkat.','Logs are currently saved on this device only. Tap to connect your account for automatic cross-device sync.','Rekod kini hanya disimpan pada peranti ini. Ketik untuk sambungkan akaun bagi segerak merentas peranti.')}</div></div><span class="text-xs font-bold shrink-0" style="color:${tx}">${_L('Hubungkan →','Connect →','Sambung →')}</span></div>`;
+};
 const FT='<div class="ftr">Design by Tribayu · Powered by Claude</div>';
 function shell(c,r){const on=k=>r==k||(k=='rep'&&(r=='weekly'||r=='monthly'))||(k=='foods'&&r.startsWith('food/'));const nl=n=>`<a class="nv cursor-pointer ${on(n[0])?'on':''}" data-a="go" data-r="${n[0]}" title="${tr(n[0])}">${ic(n[2])}<span class="hidden lg:inline">${tr(n[0])}</span></a>`;const activeAlerts=getSmartAlerts(D),notifCount=activeAlerts.length;
 const bNavL=[['dash','home',_L('Beranda','Dashboard','Utama')],['journal','book',_L('Jurnal','Journal','Jurnal')]];
 const bNavR=[['rep','bar_chart',_L('Laporan','Reports','Laporan')],['goals','tune',_L('Target','Goals','Matlamat')]];
-return`<aside class="hidden md:flex flex-col justify-between fixed inset-y-0 left-0 z-50 py-5 md:w-[72px] lg:w-64" style="background:var(--cd);box-shadow:0 1px 8px rgba(0,0,0,.05)"><div class="flex flex-col gap-5 px-3"><div class="flex items-center gap-2 px-2"><img src="/icon-192.png?v=20261213" alt="NutriTrack" style="width:32px;height:32px;border-radius:9px;object-fit:cover;box-shadow:0 2px 8px rgba(16,185,129,.3)"><span class="hidden lg:flex items-center gap-2 font-bold text-lg">NutriTrack <span class="pro">PRO</span></span></div><nav class="flex flex-col gap-1">${NAV.slice(0,8).map(nl).join('')}</nav></div><nav class="px-3 flex flex-col gap-1">${NAV.slice(8).map(nl).join('')}</nav></aside><header class="hidden md:flex fixed top-0 right-0 md:left-[72px] lg:left-64 h-16 z-40 items-center justify-between px-8" style="background:color-mix(in srgb,var(--cd) 90%,transparent);backdrop-filter:blur(16px);box-shadow:0 1px 8px rgba(0,0,0,.05)"><div class="flex items-center gap-4"><div class="relative flex items-center">${MS('search',20,'position:absolute;left:10px;color:var(--mu)')}<input id="tq" class="inp" style="width:320px;padding-left:38px;padding-top:7px;padding-bottom:7px" placeholder="${tr('search')}"></div><div class="flex items-center gap-2 text-xs font-semibold" style="background:var(--tk);padding:7px 14px;border-radius:12px">${MS('calendar_today',18,'color:var(--mu)')}${D==td?tr('today')+', ':''}${new Date(D+'T12:00').toLocaleDateString(curLoc(),{day:'2-digit',month:'short'})}</div></div><div class="flex items-center gap-3" data-tour="topbar-tools"><button class="chip" style="padding:4px 10px;font-size:12px;font-weight:700" data-a="langtoggle" title="Switch Language">${curLang()=='en'?'\uD83C\uDDEC\uD83C\uDDE7 EN':curLang()=='ms'?'\uD83C\uDDF2\uD83C\uDDFE MS':'\uD83C\uDDEE\uD83C\uDDDE ID'}</button><button class="ib" data-a="tourpage" title="${_L('Panduan Halaman Ini','Page Guide / Tour','Panduan Halaman Ini')}" aria-label="${_L('Panduan Halaman Ini','Page Guide','Panduan Halaman Ini')}">${MS('help_outline',21)}</button><button class="ib relative" data-a="opennotif" aria-label="${_L('Notifikasi','Notifications','Pemberitahuan')}">${MS('notifications',22)}${notifCount>0?`<span class="badge" style="position:absolute;top:4px;right:4px;background:#ef4444;color:#fff;font-size:10px;font-weight:700;border-radius:9999px;min-width:16px;height:16px;display:flex;align-items:center;justify-content:center;padding:0 3px">${notifCount}</span>`:''}</button><div class="flex items-center gap-2"><span class="ic" style="width:32px;height:32px;border-radius:9999px;background:var(--pc);color:#fff;font-weight:700">${(S.u.name||'U')[0].toUpperCase()}</span><div class="hidden xl:flex flex-col"><b class="text-xs">${S.u.name}</b><span class="mu text-xs">${tr('dailyTarget')}: ${n0(S.tg.kcal)} ${uK()}</span></div></div></div></header><header class="mob-hd md:hidden fixed top-0 inset-x-0 z-50" data-tour="topbar-tools-mob"><div class="h-16 px-4 flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><img src="/icon-192.png?v=20261213" alt="NutriTrack" style="width:34px;height:34px;border-radius:10px;object-fit:cover;box-shadow:0 2px 8px rgba(16,185,129,.3);flex-shrink:0"><div class="flex flex-col min-w-0"><div class="flex items-center gap-1.5"><span class="font-bold pr tracking-tight whitespace-nowrap" style="font-size:18px">NutriTrack</span><span class="pro shrink-0">PRO</span></div><div class="flex items-center gap-1 mu text-xs whitespace-nowrap">${MS('calendar_today',13,'color:var(--pr)')}<span>${D==td?tr('today')+', ':''}${new Date(D+'T12:00').toLocaleDateString(curLoc(),{day:'2-digit',month:'short'})}</span></div></div></div><div class="flex items-center gap-1 shrink-0"><button class="chip" style="padding:3px 8px;font-size:11px;font-weight:700" data-a="langtoggle">${curLang()=='en'?'\uD83C\uDDEC\uD83C\uDDE7 EN':curLang()=='ms'?'\uD83C\uDDF2\uD83C\uDDFE MS':'\uD83C\uDDEE\uD83C\uDDDE ID'}</button><button class="ib relative" style="width:34px;height:34px" data-a="opennotif" aria-label="${_L('Notifikasi','Notifications','Pemberitahuan')}">${MS('notifications',20)}${notifCount>0?`<span class="badge" style="position:absolute;top:2px;right:2px;background:#ef4444;color:#fff;font-size:9px;font-weight:700;border-radius:9999px;min-width:14px;height:14px;display:flex;align-items:center;justify-content:center;padding:0 2px">${notifCount}</span>`:''}</button><button class="ib" data-a="more" aria-label="Menu">${MS('menu',26)}</button><a class="cursor-pointer shrink-0" data-a="go" data-r="profile" aria-label="${tr('profile')}"><span class="ic" style="width:34px;height:34px;border-radius:9999px;background:var(--pc);color:#fff;font-weight:700">${(S.u.name||'U')[0].toUpperCase()}</span></a></div></div><div class="px-4 pb-2 flex items-center justify-between gap-2"><h1 class="font-bold text-xl truncate">${r.startsWith('food/')?tr('foods'):tr(r)}</h1><button type="button" data-a="tourpage" title="${_L('Panduan Halaman Ini','Page Guide / Tour','Panduan Halaman Ini')}" aria-label="${_L('Panduan Halaman Ini','Page Guide','Panduan Halaman Ini')}" style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:9999px;font-size:11.5px;font-weight:600;background:var(--tk);color:var(--mu);border:1px solid var(--ln);flex-shrink:0;cursor:pointer">${MS('help_outline',15,'color:var(--pr)')}<span>${_L('Panduan','Guide','Panduan')}</span></button></div></header><main class="mm md:ml-[72px] lg:ml-64 px-4 md:px-8 pb-28 md:pb-8 max-w-[1320px]">${(r=='dash'||r=='journal')&&CLOUD_UI.configured&&!CLOUD_SESSION&&CLOUD_UI.sessionExpired?cloudExpiredBanner():''}${r=='dash'&&!S.setup?sb():''}${r=='dash'?bkBanner():''}${c}${FT}</main><nav class="md:hidden fixed bottom-0 inset-x-0 z-40" style="background:var(--cd);border-top:1px solid var(--ln);border-top-left-radius:20px;border-top-right-radius:20px;box-shadow:0 -4px 20px rgba(0,0,0,.06);padding-bottom:env(safe-area-inset-bottom,0px)"><div class="relative grid grid-cols-5 items-center h-16 px-1">${bNavL.map(n=>{const active=on(n[0]);return`<a class="flex flex-col items-center justify-center cursor-pointer select-none" style="min-height:48px" data-a="go" data-r="${n[0]}"><div style="width:40px;height:28px;border-radius:14px;background:${active?'rgba(16,185,129,0.14)':'transparent'};display:flex;align-items:center;justify-content:center;color:${active?'var(--pr)':'var(--mu)'};margin-bottom:2px">${MS(n[1],22)}</div><span style="font-size:11px;font-weight:${active?'700':'500'};color:${active?'var(--pr)':'var(--mu)'}">${n[2]}</span></a>`}).join('')}<div class="flex items-center justify-center" style="position:relative"><button class="btn" data-tour="bottom-fab" style="border-radius:9999px;width:64px;height:64px;justify-content:center;padding:0;margin-top:-26px;background:var(--pc);color:#fff;border:4.5px solid var(--cd);box-shadow:0 8px 24px rgba(16,185,129,.4);display:flex;align-items:center" data-a="ga" aria-label="${tr('addFood')}">${MS('add',36,'color:#fff')}</button></div>${bNavR.map(n=>{const active=on(n[0]);return`<a class="flex flex-col items-center justify-center cursor-pointer select-none" style="min-height:48px" data-a="go" data-r="${n[0]}"><div style="width:40px;height:28px;border-radius:14px;background:${active?'rgba(16,185,129,0.14)':'transparent'};display:flex;align-items:center;justify-content:center;color:${active?'var(--pr)':'var(--mu)'};margin-bottom:2px">${MS(n[1],22)}</div><span style="font-size:11px;font-weight:${active?'700':'500'};color:${active?'var(--pr)':'var(--mu)'}">${n[2]}</span></a>`}).join('')}</div></nav>${MORE?`<div class="md:hidden fixed inset-0 more-drawer-overlay" style="z-index:60;background:rgba(19,27,46,.4);backdrop-filter:blur(4px)" data-a="more"><div class="absolute top-0 right-0 h-full flex flex-col more-drawer-panel" data-a="nop" style="width:80%;max-width:320px;background:var(--cd);padding:16px;padding-top:calc(16px + env(safe-area-inset-top,0px));padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));box-shadow:0 20px 25px -5px rgba(15,23,42,.1)"><div class="flex items-center justify-between pb-3" style="border-bottom:1px solid var(--ln)"><b class="text-lg">Menu</b><button class="ib" data-a="more" aria-label="${tr('close')}">${MS('close',24)}</button></div><div class="flex-1 overflow-y-auto py-2 flex flex-col gap-1">${NAV.map(n=>`<a class="nv cursor-pointer ${on(n[0])?'on':''}" data-a="go" data-r="${n[0]}">${ic(n[2])}${tr(n[0])}</a>${n[0]=='rep'?[['weekly','insights'],['monthly','calendar_month']].map(m=>`<a class="nv cursor-pointer ${r==m[0]?'on':''}" style="margin-left:24px;font-size:14px" data-a="go" data-r="${m[0]}">${MS(m[1],20)}${tr(m[0])}</a>`).join(''):''}`).join('')}</div><div class="pt-3 text-xs mu" style="border-top:1px solid var(--ln)"><b style="color:var(--tx)">${S.u.name}</b><br>${S.u.email}</div></div></div>`:''}${renderMascotButton()}`}
+return`<aside class="hidden md:flex flex-col justify-between fixed inset-y-0 left-0 z-50 py-5 md:w-[72px] lg:w-64" style="background:var(--cd);box-shadow:0 1px 8px rgba(0,0,0,.05)"><div class="flex flex-col gap-5 px-3"><div class="flex items-center gap-2 px-2"><img src="/icon-192.png?v=20261213" alt="NutriTrack" style="width:32px;height:32px;border-radius:9px;object-fit:cover;box-shadow:0 2px 8px rgba(16,185,129,.3)"><span class="hidden lg:flex items-center gap-2 font-bold text-lg">NutriTrack <span class="pro">PRO</span></span></div><nav class="flex flex-col gap-1">${NAV.slice(0,8).map(nl).join('')}</nav></div><nav class="px-3 flex flex-col gap-1">${NAV.slice(8).map(nl).join('')}</nav></aside><header class="hidden md:flex fixed top-0 right-0 md:left-[72px] lg:left-64 h-16 z-40 items-center justify-between px-8" style="background:color-mix(in srgb,var(--cd) 90%,transparent);backdrop-filter:blur(16px);box-shadow:0 1px 8px rgba(0,0,0,.05)"><div class="flex items-center gap-4"><div class="relative flex items-center">${MS('search',20,'position:absolute;left:10px;color:var(--mu)')}<input id="tq" class="inp" style="width:320px;padding-left:38px;padding-top:7px;padding-bottom:7px" placeholder="${tr('search')}"></div><div class="flex items-center gap-2 text-xs font-semibold" style="background:var(--tk);padding:7px 14px;border-radius:12px">${MS('calendar_today',18,'color:var(--mu)')}${D==td?tr('today')+', ':''}${new Date(D+'T12:00').toLocaleDateString(curLoc(),{day:'2-digit',month:'short'})}</div></div><div class="flex items-center gap-3" data-tour="topbar-tools"><button class="chip" style="padding:4px 10px;font-size:12px;font-weight:700" data-a="langtoggle" title="Switch Language">${curLang()=='en'?'\uD83C\uDDEC\uD83C\uDDE7 EN':curLang()=='ms'?'\uD83C\uDDF2\uD83C\uDDFE MS':'\uD83C\uDDEE\uD83C\uDDDE ID'}</button><button class="ib" data-a="tourpage" title="${_L('Panduan Halaman Ini','Page Guide / Tour','Panduan Halaman Ini')}" aria-label="${_L('Panduan Halaman Ini','Page Guide','Panduan Halaman Ini')}">${MS('help_outline',21)}</button><button class="ib relative" data-a="opennotif" aria-label="${_L('Notifikasi','Notifications','Pemberitahuan')}">${MS('notifications',22)}${notifCount>0?`<span class="badge" style="position:absolute;top:4px;right:4px;background:#ef4444;color:#fff;font-size:10px;font-weight:700;border-radius:9999px;min-width:16px;height:16px;display:flex;align-items:center;justify-content:center;padding:0 3px">${notifCount}</span>`:''}</button><div class="flex items-center gap-2"><span class="ic" style="width:32px;height:32px;border-radius:9999px;background:var(--pc);color:#fff;font-weight:700">${(S.u.name||'U')[0].toUpperCase()}</span><div class="hidden xl:flex flex-col"><b class="text-xs">${S.u.name}</b><span class="mu text-xs">${tr('dailyTarget')}: ${n0(S.tg.kcal)} ${uK()}</span></div></div></div></header><header class="mob-hd md:hidden fixed top-0 inset-x-0 z-50" data-tour="topbar-tools-mob"><div class="h-16 px-4 flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><img src="/icon-192.png?v=20261213" alt="NutriTrack" style="width:34px;height:34px;border-radius:10px;object-fit:cover;box-shadow:0 2px 8px rgba(16,185,129,.3);flex-shrink:0"><div class="flex flex-col min-w-0"><div class="flex items-center gap-1.5"><span class="font-bold pr tracking-tight whitespace-nowrap" style="font-size:18px">NutriTrack</span><span class="pro shrink-0">PRO</span></div><div class="flex items-center gap-1 mu text-xs whitespace-nowrap">${MS('calendar_today',13,'color:var(--pr)')}<span>${D==td?tr('today')+', ':''}${new Date(D+'T12:00').toLocaleDateString(curLoc(),{day:'2-digit',month:'short'})}</span></div></div></div><div class="flex items-center gap-1 shrink-0"><button class="chip" style="padding:3px 8px;font-size:11px;font-weight:700" data-a="langtoggle">${curLang()=='en'?'\uD83C\uDDEC\uD83C\uDDE7 EN':curLang()=='ms'?'\uD83C\uDDF2\uD83C\uDDFE MS':'\uD83C\uDDEE\uD83C\uDDDE ID'}</button><button class="ib relative" style="width:34px;height:34px" data-a="opennotif" aria-label="${_L('Notifikasi','Notifications','Pemberitahuan')}">${MS('notifications',20)}${notifCount>0?`<span class="badge" style="position:absolute;top:2px;right:2px;background:#ef4444;color:#fff;font-size:9px;font-weight:700;border-radius:9999px;min-width:14px;height:14px;display:flex;align-items:center;justify-content:center;padding:0 2px">${notifCount}</span>`:''}</button><button class="ib" data-a="more" aria-label="Menu">${MS('menu',26)}</button><a class="cursor-pointer shrink-0" data-a="go" data-r="profile" aria-label="${tr('profile')}"><span class="ic" style="width:34px;height:34px;border-radius:9999px;background:var(--pc);color:#fff;font-weight:700">${(S.u.name||'U')[0].toUpperCase()}</span></a></div></div><div class="px-4 pb-2 flex items-center justify-between gap-2"><h1 class="font-bold text-xl truncate">${r.startsWith('food/')?tr('foods'):tr(r)}</h1><button type="button" data-a="tourpage" title="${_L('Panduan Halaman Ini','Page Guide / Tour','Panduan Halaman Ini')}" aria-label="${_L('Panduan Halaman Ini','Page Guide','Panduan Halaman Ini')}" style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:9999px;font-size:11.5px;font-weight:600;background:var(--tk);color:var(--mu);border:1px solid var(--ln);flex-shrink:0;cursor:pointer">${MS('help_outline',15,'color:var(--pr)')}<span>${_L('Panduan','Guide','Panduan')}</span></button></div></header><main class="mm md:ml-[72px] lg:ml-64 px-4 md:px-8 pb-28 md:pb-8 max-w-[1320px]">${(r=='dash'||r=='journal')&&CLOUD_UI.configured&&!CLOUD_SESSION?cloudExpiredBanner():''}${r=='dash'&&!S.setup?sb():''}${r=='dash'?bkBanner():''}${c}${FT}</main><nav class="md:hidden fixed bottom-0 inset-x-0 z-40" style="background:var(--cd);border-top:1px solid var(--ln);border-top-left-radius:20px;border-top-right-radius:20px;box-shadow:0 -4px 20px rgba(0,0,0,.06);padding-bottom:env(safe-area-inset-bottom,0px)"><div class="relative grid grid-cols-5 items-center h-16 px-1">${bNavL.map(n=>{const active=on(n[0]);return`<a class="flex flex-col items-center justify-center cursor-pointer select-none" style="min-height:48px" data-a="go" data-r="${n[0]}"><div style="width:40px;height:28px;border-radius:14px;background:${active?'rgba(16,185,129,0.14)':'transparent'};display:flex;align-items:center;justify-content:center;color:${active?'var(--pr)':'var(--mu)'};margin-bottom:2px">${MS(n[1],22)}</div><span style="font-size:11px;font-weight:${active?'700':'500'};color:${active?'var(--pr)':'var(--mu)'}">${n[2]}</span></a>`}).join('')}<div class="flex items-center justify-center" style="position:relative"><button class="btn" data-tour="bottom-fab" style="border-radius:9999px;width:64px;height:64px;justify-content:center;padding:0;margin-top:-26px;background:var(--pc);color:#fff;border:4.5px solid var(--cd);box-shadow:0 8px 24px rgba(16,185,129,.4);display:flex;align-items:center" data-a="ga" aria-label="${tr('addFood')}">${MS('add',36,'color:#fff')}</button></div>${bNavR.map(n=>{const active=on(n[0]);return`<a class="flex flex-col items-center justify-center cursor-pointer select-none" style="min-height:48px" data-a="go" data-r="${n[0]}"><div style="width:40px;height:28px;border-radius:14px;background:${active?'rgba(16,185,129,0.14)':'transparent'};display:flex;align-items:center;justify-content:center;color:${active?'var(--pr)':'var(--mu)'};margin-bottom:2px">${MS(n[1],22)}</div><span style="font-size:11px;font-weight:${active?'700':'500'};color:${active?'var(--pr)':'var(--mu)'}">${n[2]}</span></a>`}).join('')}</div></nav>${MORE?`<div class="md:hidden fixed inset-0 more-drawer-overlay" style="z-index:60;background:rgba(19,27,46,.4);backdrop-filter:blur(4px)" data-a="more"><div class="absolute top-0 right-0 h-full flex flex-col more-drawer-panel" data-a="nop" style="width:80%;max-width:320px;background:var(--cd);padding:16px;padding-top:calc(16px + env(safe-area-inset-top,0px));padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));box-shadow:0 20px 25px -5px rgba(15,23,42,.1)"><div class="flex items-center justify-between pb-3" style="border-bottom:1px solid var(--ln)"><b class="text-lg">Menu</b><button class="ib" data-a="more" aria-label="${tr('close')}">${MS('close',24)}</button></div><div class="flex-1 overflow-y-auto py-2 flex flex-col gap-1">${NAV.map(n=>`<a class="nv cursor-pointer ${on(n[0])?'on':''}" data-a="go" data-r="${n[0]}">${ic(n[2])}${tr(n[0])}</a>${n[0]=='rep'?[['weekly','insights'],['monthly','calendar_month']].map(m=>`<a class="nv cursor-pointer ${r==m[0]?'on':''}" style="margin-left:24px;font-size:14px" data-a="go" data-r="${m[0]}">${MS(m[1],20)}${tr(m[0])}</a>`).join(''):''}`).join('')}</div><div class="pt-3 text-xs mu" style="border-top:1px solid var(--ln)"><b style="color:var(--tx)">${S.u.name}</b><br>${S.u.email}</div></div></div>`:''}${renderMascotButton()}`}
 const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
 const TJ=JSON.stringify({foods:[{nama:'Bubur Ayam',kategori:'Makanan',sumber:'Pengguna',status:'Buatan sendiri',merek:'Contoh Merek',kepadatan:1,per_100g:{kalori:120,protein:6,karbohidrat:18,lemak:3,serat:0.5,gula:1,natrium:300},porsi:[{nama:'mangkuk',gram:250},{nama:'piring',gram:300}],mikro:{besi:0.6,besi_heme_persen:0,kalsium:12,seng:0.5,magnesium:10,kalium:80,vit_a:10,vit_d:0.2,vit_e:0.3,vit_k:1,vit_c:1,vit_b12:0.3,folat:10},sifat:{sumber_protein:'hewani',fitat:'rendah',oksalat:'rendah',polifenol:false}}]},null,2),
 TC='nama,kategori,sumber,status,nama_porsi,gram_per_porsi,kalori,protein,karbohidrat,lemak,serat,gula,natrium,merek,kepadatan,besi,besi_heme_persen,kalsium,seng,magnesium,kalium,vit_a,vit_d,vit_e,vit_k,vit_c,vit_b12,folat,sumber_protein,fitat,oksalat,polifenol\nBubur Ayam,Makanan,Pengguna,Buatan sendiri,mangkuk,250,120,6,18,3,0.5,1,300,Contoh Merek,1,0.6,0,12,0.5,10,80,10,0.2,0.3,1,1,0.3,10,hewani,rendah,rendah,tidak\nSambal Terasi,Makanan,Pengguna,Estimasi,sdm,15,70,1.5,8,3.5,1.2,2,900'+','.repeat(19);
@@ -1317,8 +1410,13 @@ let _cloudRefreshPromise = null;
 
 function persistCloudSession() {
   try {
-    if (CLOUD_SESSION) localStorage.setItem('nt_cloud_session', JSON.stringify(CLOUD_SESSION));
-    else localStorage.removeItem('nt_cloud_session');
+    if (CLOUD_SESSION) {
+      localStorage.setItem('nt_cloud_session', JSON.stringify(CLOUD_SESSION));
+      if (typeof idbSetMeta === 'function') idbSetMeta('cloud_session', CLOUD_SESSION);
+    } else {
+      localStorage.removeItem('nt_cloud_session');
+      if (typeof idbDelMeta === 'function') idbDelMeta('cloud_session');
+    }
   } catch (_) {}
 }
 
@@ -1398,12 +1496,15 @@ function mergeArrayByKey(baseArr, overlayArr, keyFn) {
   return [...map.values()];
 }
 
-function mergeCloudAndLocalState(localS, cloudS) {
+function mergeCloudAndLocalState(localS, cloudS, opts = {}) {
   if (!cloudS || typeof cloudS !== 'object') return normalizeLoadedState(localS);
-  const mergedFimg = { ...(localS.fimg || {}) };
-  for (const [k, v] of Object.entries(cloudS.fimg || {})) {
-    if (!mergedFimg[k] || (typeof v === 'string' && v.startsWith('https://'))) {
-      mergedFimg[k] = v;
+  const preferCloud = Boolean(opts && opts.preferCloudOnConflict);
+  const mergedFimg = preferCloud ? { ...(localS.fimg || {}), ...(cloudS.fimg || {}) } : { ...(localS.fimg || {}) };
+  if (!preferCloud) {
+    for (const [k, v] of Object.entries(cloudS.fimg || {})) {
+      if (!mergedFimg[k] || (typeof v === 'string' && v.startsWith('https://'))) {
+        mergedFimg[k] = v;
+      }
     }
   }
   const cDL = (cloudS.delLog && typeof cloudS.delLog === 'object') ? cloudS.delLog : {};
@@ -1421,21 +1522,22 @@ function mergeCloudAndLocalState(localS, cloudS) {
     return x => !x || x.id === undefined || x.id === null || !set.has(String(x.id));
   };
   const mergedDelFoods = [...new Set([...(cloudS.del || []), ...(localS.del || [])])];
+  const mArr = (cloudArr, localArr, keyFn) => preferCloud ? mergeArrayByKey(localArr, cloudArr, keyFn) : mergeArrayByKey(cloudArr, localArr, keyFn);
   const merged = {
-    ...cloudS,
-    ...localS,
-    u: { ...(cloudS.u || {}), ...(localS.u || {}), in: true },
-    pf: { ...(cloudS.pf || {}), ...(localS.pf || {}) },
-    cfg: { ...(cloudS.cfg || {}), ...(localS.cfg || {}) },
-    set: { ...(cloudS.set || {}), ...(localS.set || {}) },
-    logs: mergeArrayByKey(cloudS.logs, localS.logs, (x, i) => x?.id !== undefined ? String(x.id) : ('l_' + i)).filter(notDel('logs')),
-    water: mergeArrayByKey(cloudS.water, localS.water, (x, i) => x?.id !== undefined ? String(x.id) : ('w_' + i)).filter(notDel('water')),
-    ex: mergeArrayByKey(cloudS.ex, localS.ex, (x, i) => x?.id !== undefined ? String(x.id) : ('e_' + i)).filter(notDel('ex')),
-    wt: mergeArrayByKey(cloudS.wt, localS.wt, (x, i) => x?.d || ('wt_' + i)).sort((a, b) => String(a.d || '').localeCompare(String(b.d || ''))),
-    cf: mergeArrayByKey(cloudS.cf, localS.cf, (x, i) => x?.id !== undefined ? String(x.id) : ('cf_' + i)),
-    rcp: mergeArrayByKey(cloudS.rcp, localS.rcp, (x, i) => x?.id !== undefined ? String(x.id) : ('rcp_' + i)).filter(notDel('rcp')),
-    tpl: mergeArrayByKey(cloudS.tpl, localS.tpl, (x, i) => x?.id !== undefined ? String(x.id) : ('tpl_' + i)).filter(notDel('tpl')),
-    chat: mergeArrayByKey(cloudS.chat, localS.chat, (x, i) => x?.id || ('ch_' + i)).slice(-80),
+    ...(preferCloud ? localS : cloudS),
+    ...(preferCloud ? cloudS : localS),
+    u: preferCloud ? { ...(localS.u || {}), ...(cloudS.u || {}), in: true } : { ...(cloudS.u || {}), ...(localS.u || {}), in: true },
+    pf: preferCloud ? { ...(localS.pf || {}), ...(cloudS.pf || {}) } : { ...(cloudS.pf || {}), ...(localS.pf || {}) },
+    cfg: preferCloud ? { ...(localS.cfg || {}), ...(cloudS.cfg || {}) } : { ...(cloudS.cfg || {}), ...(localS.cfg || {}) },
+    set: preferCloud ? { ...(localS.set || {}), ...(cloudS.set || {}) } : { ...(cloudS.set || {}), ...(localS.set || {}) },
+    logs: mArr(cloudS.logs, localS.logs, (x, i) => x?.id !== undefined ? String(x.id) : ('l_' + i)).filter(notDel('logs')),
+    water: mArr(cloudS.water, localS.water, (x, i) => x?.id !== undefined ? String(x.id) : ('w_' + i)).filter(notDel('water')),
+    ex: mArr(cloudS.ex, localS.ex, (x, i) => x?.id !== undefined ? String(x.id) : ('e_' + i)).filter(notDel('ex')),
+    wt: mArr(cloudS.wt, localS.wt, (x, i) => x?.d || ('wt_' + i)).sort((a, b) => String(a.d || '').localeCompare(String(b.d || ''))),
+    cf: mArr(cloudS.cf, localS.cf, (x, i) => x?.id !== undefined ? String(x.id) : ('cf_' + i)),
+    rcp: mArr(cloudS.rcp, localS.rcp, (x, i) => x?.id !== undefined ? String(x.id) : ('rcp_' + i)).filter(notDel('rcp')),
+    tpl: mArr(cloudS.tpl, localS.tpl, (x, i) => x?.id !== undefined ? String(x.id) : ('tpl_' + i)).filter(notDel('tpl')),
+    chat: mArr(cloudS.chat, localS.chat, (x, i) => x?.id || ('ch_' + i)).slice(-80),
     fav: [...new Set([...(cloudS.fav || []), ...(localS.fav || [])])],
     del: mergedDelFoods,
     delLog: mergedDelLog,
@@ -1444,12 +1546,28 @@ function mergeCloudAndLocalState(localS, cloudS) {
       seen: { ...((cloudS.tour && cloudS.tour.seen) || {}), ...((localS.tour && localS.tour.seen) || {}) }
     },
     pfFilled: Boolean(localS.pfFilled || cloudS.pfFilled || localS.setup || cloudS.setup),
-    ov: { ...(cloudS.ov || {}), ...(localS.ov || {}) },
-    mic: { ...(cloudS.mic || {}), ...(localS.mic || {}) },
+    ov: preferCloud ? { ...(localS.ov || {}), ...(cloudS.ov || {}) } : { ...(cloudS.ov || {}), ...(localS.ov || {}) },
+    mic: preferCloud ? { ...(localS.mic || {}), ...(cloudS.mic || {}) } : { ...(cloudS.mic || {}), ...(localS.mic || {}) },
     fimg: mergedFimg,
     setup: Boolean(localS.setup || cloudS.setup)
   };
   return normalizeLoadedState(merged);
+}
+
+function hasExtraLocalEntries(localS, cloudS) {
+  if (!localS || !cloudS) return false;
+  const checkArr = (lArr, cArr, keyFn) => {
+    const cSet = new Set((Array.isArray(cArr) ? cArr : []).map(keyFn));
+    return (Array.isArray(lArr) ? lArr : []).some((x, i) => !cSet.has(keyFn(x, i)));
+  };
+  return (
+    checkArr(localS.logs, cloudS.logs, (x, i) => x?.id !== undefined ? String(x.id) : ('l_' + i)) ||
+    checkArr(localS.water, cloudS.water, (x, i) => x?.id !== undefined ? String(x.id) : ('w_' + i)) ||
+    checkArr(localS.ex, cloudS.ex, (x, i) => x?.id !== undefined ? String(x.id) : ('e_' + i)) ||
+    checkArr(localS.cf, cloudS.cf, (x, i) => x?.id !== undefined ? String(x.id) : ('cf_' + i)) ||
+    checkArr(localS.rcp, cloudS.rcp, (x, i) => x?.id !== undefined ? String(x.id) : ('rcp_' + i)) ||
+    checkArr(localS.wt, cloudS.wt, (x, i) => x?.d || ('wt_' + i))
+  );
 }
 
 async function checkCloudAvailability() {
@@ -1466,10 +1584,10 @@ async function checkCloudAvailability() {
   }
 }
 
-async function ensureValidCloudToken() {
+async function ensureValidCloudToken(opts = {}) {
   if (!CLOUD_SESSION || !CLOUD_SESSION.accessToken) return null;
   const now = Date.now();
-  if (CLOUD_SESSION.expiresAt && (CLOUD_SESSION.expiresAt - now) > 120000) {
+  if (!opts.forceRefresh && CLOUD_SESSION.expiresAt && (CLOUD_SESSION.expiresAt - now) > 120000) {
     return CLOUD_SESSION.accessToken;
   }
   if (!CLOUD_SESSION.refreshToken) {
@@ -1759,6 +1877,18 @@ async function pullCloudState(opts = {}) {
 
     if (!res.ok || !data.ok) {
       if (data.configured === false) CLOUD_UI.configured = false;
+      if ((res.status === 401 || data.expired) && !opts._retriedAuth && CLOUD_SESSION?.refreshToken) {
+        const refreshed = await ensureValidCloudToken({ forceRefresh: true });
+        if (refreshed) {
+          return await pullCloudState({ ...opts, _retriedAuth: true });
+        }
+      }
+      if (res.status === 401 || data.expired) {
+        CLOUD_SESSION = null;
+        persistCloudSession();
+        CLOUD_UI.sessionExpired = true;
+        persistCloudMeta();
+      }
       CLOUD_UI.err = data.error || '';
       if (!silent && data.error) tst(data.error);
       render();
@@ -1771,17 +1901,21 @@ async function pullCloudState(opts = {}) {
     if (!data.hasData) {
       // Akun Cloud masih kosong -> migrasikan seluruh data lokal sekarang ke Cloud!
       if (hasMeaningfulLocalData(S) || isFreshLogin) {
-        await pushCloudState({ silent, force: true });
+        await pushCloudState({ silent, forceOverwrite: true });
       }
       return true;
     }
 
     // Cloud memiliki data!
     const localHasData = hasMeaningfulLocalData(S);
+    const prevLocalS = S;
     let needPushBack = false;
 
-    if (differentUser || (!CLOUD_UI.dirty && (!localHasData || cloudRev > CLOUD_UI.revision)) || opts.preferCloud) {
-      // Ambil penuh dari Cloud (perangkat baru, ganti akun, atau Cloud lebih baru)
+    // Simpan snapshot pengaman otomatis lokal sebelum S berubah/digabungkan!
+    savePreSyncSnapshot();
+
+    if (differentUser || (!CLOUD_UI.dirty && !opts.mergeLocal && !localHasData) || opts.preferCloud) {
+      // Ambil penuh dari Cloud (perangkat baru/kosong, ganti akun berbeda, atau user klik Muat Ulang Data)
       const prevFimg = (!differentUser && S && S.fimg) ? { ...S.fimg } : {};
       S = normalizeLoadedState(data.state);
       if (!differentUser) {
@@ -1792,13 +1926,15 @@ async function pullCloudState(opts = {}) {
       S.u.email = CLOUD_SESSION.email || S.u.email;
       S.u.name = S.u.name || CLOUD_SESSION.name;
       S.u.in = true;
-    } else if (CLOUD_UI.dirty || opts.mergeLocal) {
-      // Kedua sisi punya data -> gabungkan aman tanpa kehilangan 1 catatan pun!
-      S = mergeCloudAndLocalState(S, data.state);
+    } else if (CLOUD_UI.dirty || opts.mergeLocal || localHasData) {
+      // Gabungkan aman agar catatan lokal di perangkat ini TIDAK PERNAH tertimpa hilang!
+      const localWins = Boolean(CLOUD_UI.dirty || opts.mergeLocal);
+      const hadExtraLocal = hasExtraLocalEntries(prevLocalS, data.state);
+      S = mergeCloudAndLocalState(prevLocalS, data.state, { preferCloudOnConflict: !localWins });
       S.u.email = CLOUD_SESSION.email || S.u.email;
       S.u.name = S.u.name || CLOUD_SESSION.name;
       S.u.in = true;
-      needPushBack = true;
+      needPushBack = Boolean(localWins || hadExtraLocal);
     }
 
     CLOUD_UI.revision = cloudRev;
@@ -1810,7 +1946,7 @@ async function pullCloudState(opts = {}) {
     render();
 
     if (needPushBack) {
-      await pushCloudState({ silent: true, force: true });
+      await pushCloudState({ silent: true });
     } else if (!silent) {
       tst('Data terbaru dari Cloud berhasil dimuat! ☁️✅');
     }
@@ -1844,6 +1980,13 @@ function pushCloudNow(opts = {}) {
 }
 
 async function initCloudSync() {
+  if (!CLOUD_SESSION && S && S.u && S.u.in && typeof idbGetMeta === 'function') {
+    const idbSess = await idbGetMeta('cloud_session');
+    if (idbSess && idbSess.accessToken) {
+      CLOUD_SESSION = idbSess;
+      try { localStorage.setItem('nt_cloud_session', JSON.stringify(CLOUD_SESSION)); } catch (_) {}
+    }
+  }
   const isAvail = await checkCloudAvailability();
   if (isAvail && CLOUD_SESSION && CLOUD_SESSION.accessToken && S.u.in) {
     await pullCloudState({ silent: true });
@@ -6686,6 +6829,8 @@ else if(a=='tpd'){markDeleted('tpl',id);S.tpl=S.tpl.filter(z=>z.id!=id);save({im
 else if(a=='xmst'){expMaster();return}
 else if(a=='xe'){expBk();return}
 else if(a=='xc'){const tx=mkBackup();let okc=false;try{navigator.clipboard.writeText(tx);okc=true}catch(e){}if(okc)markBk();XO=tx;tst(okc?'Teks cadangan disalin':'Salin teks cadangan di bawah secara manual');return}
+else if(a=='prebkmrg'){restorePreSyncSnapshot('mrg');return}
+else if(a=='prebkrep'){restorePreSyncSnapshot('rep');return}
 else if(a=='xp')XI.res=parseBk(XI.txt);
 else if(a=='xm'){if(doBk('mrg'))return}
 else if(a=='xr')XC=true;
@@ -6869,7 +7014,7 @@ else if(a=='th'){S.set.theme=v;save()}
 else if(a=='un'){S.set.unit=v;save()}
 else if(a=='cloudloginmode'){CLOUD_UI.loginMode=v||'signin';CLOUD_UI.err='';render();return}
 else if(a=='signupsex'){CLOUD_UI.signupDraft=CLOUD_UI.signupDraft||{name:'',sex:'m',age:'',h:'',w:'',act:'1.55',diet:'omnivora'};CLOUD_UI.signupDraft.sex=(v==='f'?'f':'m');render();return}
-else if(a=='cloudconnectopen'){CLOUD_UI.modalOpen=true;CLOUD_UI.modalMode=CLOUD_UI.sessionExpired?'signin':'signup';CLOUD_UI.modalErr='';render();return}
+else if(a=='cloudconnectopen'){CLOUD_UI.modalOpen=true;CLOUD_UI.modalMode=(CLOUD_UI.sessionExpired||S.u.email)?'signin':'signup';CLOUD_UI.modalErr='';render();return}
 else if(a=='cloudconnectx'){CLOUD_UI.modalOpen=false;CLOUD_UI.modalErr='';render();return}
 else if(a=='cloudmodalmode'){CLOUD_UI.modalMode=v||'signup';CLOUD_UI.modalErr='';render();return}
 else if(a=='cloudconnectgo'){submitCloudConnectModal();return}

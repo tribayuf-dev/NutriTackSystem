@@ -1,4 +1,4 @@
-﻿/**
+/**
  * NutriTrack – Cloud State Synchronization Endpoint
  * Endpoint: GET / POST /api/cloud-sync
  *
@@ -109,15 +109,39 @@ export default async function handler(req, res) {
   // ── POST: Simpan / sinkronkan state pengguna ke Cloud ────────────────────
   if (req.method === 'POST') {
     try {
-      const { state } = req.body || {};
+      const { state, expectedRevision, force } = req.body || {};
       if (!state || typeof state !== 'object') {
         return res.status(400).json({ ok: false, error: 'Payload state tidak valid.' });
       }
 
       const existingRows = await supabaseRest(
-        `nutritrack_user_state?user_id=eq.${encodeURIComponent(authUser.id)}&select=revision&limit=1`
+        `nutritrack_user_state?user_id=eq.${encodeURIComponent(authUser.id)}&select=revision,state_json,updated_at&limit=1`
       ).catch(() => []);
-      const curRev = (Array.isArray(existingRows) && existingRows[0]) ? Number(existingRows[0].revision || 0) : 0;
+      const existingRow = (Array.isArray(existingRows) && existingRows[0]) ? existingRows[0] : null;
+      const curRev = existingRow ? Number(existingRow.revision || 0) : 0;
+
+      // Optimistic Concurrency Control: jika perangkat lain sudah menyimpan revisi lebih baru
+      // dan ini bukan force overwrite (mis. Reset Data), kembalikan 409 beserta state Cloud terbaru
+      // agar client melakukan merge aman dulu sehingga inputan lintas perangkat (Android/iOS) tidak pernah tertimpa hilang.
+      if (
+        !force &&
+        typeof expectedRevision === 'number' &&
+        Number.isFinite(expectedRevision) &&
+        curRev > expectedRevision &&
+        existingRow?.state_json &&
+        Object.keys(existingRow.state_json).length > 0
+      ) {
+        return res.status(409).json({
+          ok: false,
+          conflict: true,
+          configured: true,
+          revision: curRev,
+          updatedAt: existingRow.updated_at || null,
+          state: existingRow.state_json,
+          error: 'Cloud memiliki revisi lebih baru. Menggabungkan data otomatis…',
+        });
+      }
+
       const nextRev = curRev + 1;
       const nowIso = new Date().toISOString();
 
